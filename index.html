@@ -372,7 +372,7 @@
       </div>
       <div style="text-align:right;font-size:12px;color:var(--muted)">
         <div id="env-mode-badge">Checking local assets...</div>
-        <div style="margin-top:6px"><button class="pill live" id="garage-sound-badge" type="button" style="cursor:pointer">Audio: SF-24 Real Engine [B]</button></div>
+        <div style="margin-top:6px"><button class="pill live" id="garage-sound-badge" type="button" style="cursor:pointer">Audio: AMR26 Honda 2026 [B]</button></div>
       </div>
     </div>
 
@@ -433,9 +433,9 @@
       <div class="picker-row" id="picker-row">
         <button class="btn btn-folder" id="btn-pick-folder" type="button">Select "roblox game" Folder (Load All 3 GLBs)</button>
         <button class="btn btn-ghost" id="btn-pick-files" type="button">Or Pick Individual .glb Files</button>
-        <span style="font-size:11px;color:var(--muted)">Tip: You can also drag &amp; drop <code>spa.glb</code>, <code>f1_2026_r26.glb</code>, <code>f1_2026_amr26.glb</code>, and <code>ScuderiaFerrari24_Leclerc.wav</code> right onto this box.</span>
+        <span style="font-size:11px;color:var(--muted)">Tip: You can also drag &amp; drop <code>spa.glb</code>, <code>f1_2026_r26.glb</code>, <code>f1_2026_amr26.glb</code>, and the F1 engine audio files (<code>.wav</code>/<code>.mp3</code>) right onto this box.</span>
         <input id="input-folder" type="file" webkitdirectory directory multiple style="display:none" />
-        <input id="input-files" type="file" accept=".glb,.wav" multiple style="display:none" />
+        <input id="input-files" type="file" accept=".glb,.wav,.mp3" multiple style="display:none" />
       </div>
     </div>
 
@@ -506,7 +506,7 @@
       <button class="qbtn" id="q-cam" type="button">Cam: Chase [C]</button>
       <button class="qbtn" id="q-night" type="button">Night [N]</button>
       <button class="qbtn" id="q-mute" type="button">Audio [M]</button>
-      <button class="qbtn on" id="q-sound" type="button">Sound: SF-24 [B]</button>
+      <button class="qbtn on" id="q-sound" type="button">Sound: AMR26 [B]</button>
       <button class="qbtn" id="q-debug" type="button">Debug [H]</button>
       <button class="qbtn" id="q-pause" type="button">Pause [P]</button>
     </div>
@@ -2027,15 +2027,24 @@ function matchFileToKey(file) {
   return null;
 }
 
+function matchAudioFileToTrack(file) {
+  const low = file.name.toLowerCase();
+  if (low === 'scuderiaferrari24_leclerc.wav') return 'sf24';
+  if (low.endsWith('.mp3') && (low.includes('alonso') || low.includes('australian') || low.includes('aston martin'))) return 'amr26_honda';
+  if (low.endsWith('.mp3') && (low.includes('monaco') || low.includes('norris'))) return 'mcl39_monaco';
+  return null;
+}
+
 async function ingestLocalFiles(fileList) {
   showLoaderError('');
   const matched = {};
   const matchedPrio = {};
-  let wavFile = null;
+  const audioMatched = [];
   for (const f of fileList) {
     const low = f.name.toLowerCase();
-    if (low === 'scuderiaferrari24_leclerc.wav') {
-      wavFile = f;
+    const audioTrackId = matchAudioFileToTrack(f);
+    if (audioTrackId) {
+      audioMatched.push({ trackId: audioTrackId, file: f });
       continue;
     }
     if (!low.endsWith('.glb')) continue;
@@ -2046,16 +2055,17 @@ async function ingestLocalFiles(fileList) {
       matchedPrio[m.key] = m.priority;
     }
   }
-  if (wavFile) {
-    wavFile.arrayBuffer().then(buf => audio.setWavArrayBuffer(buf)).catch(() => {});
+  for (const item of audioMatched) {
+    item.file.arrayBuffer().then(buf => audio.setTrackArrayBuffer(item.trackId, buf)).catch(() => {});
   }
   const keys = Object.keys(matched);
-  if (!keys.length && !wavFile) {
-    showLoaderError('No matching GLB/WAV files found. Please select the <b>roblox game</b> folder (or drop <code>spa.glb</code>, <code>f1_2026_amr26.glb</code>, <code>f1_2026_r26.glb</code>, and <code>ScuderiaFerrari24_Leclerc.wav</code>).');
+  if (!keys.length && !audioMatched.length) {
+    showLoaderError('No matching GLB/audio files found. Please select the <b>roblox game</b> folder (or drop <code>spa.glb</code>, <code>f1_2026_amr26.glb</code>, <code>f1_2026_r26.glb</code>, and the F1 <code>.wav</code>/<code>.mp3</code> audio files).');
     return;
   }
-  if (!keys.length && wavFile) {
-    showToast('Loaded ScuderiaFerrari24_Leclerc.wav for SF-24 Real Engine Audio');
+  if (!keys.length && audioMatched.length) {
+    const labels = audioMatched.map(x => AUDIO_TRACKS[x.trackId]?.label || x.trackId);
+    showToast(`Loaded F1 Audio: ${labels.join(', ')}`);
     return;
   }
   // Load Spa + selected car first, then second car
@@ -2091,12 +2101,14 @@ async function autoLoadOverHTTP() {
     return;
   }
 
-  // Over HTTP: fetch Spa + selected car first, then other car + SF-24 WAV cleanly in background
+  // Over HTTP: fetch Spa + selected car first, plus all 3 real F1 audio files (strictly URL-encoded!) in background
   $('loader-summary').textContent = 'Auto-loading real GLB models...';
-  fetch('ScuderiaFerrari24_Leclerc.wav')
-    .then(r => (r.ok ? r.arrayBuffer() : null))
-    .then(buf => { if (buf) audio.setWavArrayBuffer(buf); })
-    .catch(() => {});
+  for (const [trackId, spec] of Object.entries(AUDIO_TRACKS)) {
+    fetch(encodeURIComponent(spec.filename))
+      .then(r => (r.ok ? r.arrayBuffer() : null))
+      .then(buf => { if (buf) audio.setTrackArrayBuffer(trackId, buf); })
+      .catch(() => {});
+  }
   try {
     await Promise.all([
       loadGLBAsset('spa', ASSET_PATHS.spa),
@@ -2116,28 +2128,69 @@ async function autoLoadOverHTTP() {
 }
 
 /* ============================================================================
-   8. REALISTIC 2026 F1 AUDIO ENGINE (SF-24 REAL ONBOARD WAV + 2026 SYNTH FALLBACK)
-   Strictly uses ScuderiaFerrari24_Leclerc.wav with 50ms equal-power loop crossfades
+   8. REALISTIC 2026 F1 MULTI-TRACK AUDIO ENGINE (3 REAL ONBOARDS + 2026 SYNTH)
+   AMR26 Honda RA626H (2026) • Ferrari SF-24 (2024) • McLaren MCL39 Monaco (2025)
+   All baseHz normalized to 2x-crank order (RPM / 30) for seamless [B] crossfades
    ============================================================================ */
-const SF24_SLICES = [
-  { key: 'low',     start: 64.70, end: 65.15, baseHz: 221.5 },
-  { key: 'overrun', start: 52.58, end: 53.08, baseHz: 288.5 },
-  { key: 'mid',     start: 99.90, end: 100.65, baseHz: 350.7 },
-  { key: 'high',    start: 10.10, end: 10.85, baseHz: 375.2 }
-];
+const AUDIO_TRACK_ORDER = ['amr26_honda', 'sf24', 'mcl39_monaco', 'synth'];
+const AUDIO_TRACKS = {
+  amr26_honda: {
+    id: 'amr26_honda',
+    label: 'AMR26 Honda 2026',
+    shortLabel: 'AMR26',
+    filename: 'F1 AUSTRALIAN GP 2026 - Fernando Alonso #14 Aston Martin Honda - Onboard.mp3',
+    slices: [
+      { key: 'low',     start: 25.95, end: 26.40, baseHz: 286.0 },
+      { key: 'overrun', start: 57.00, end: 57.48, baseHz: 293.0 },
+      { key: 'mid',     start: 34.00, end: 34.60, baseHz: 336.7 },
+      { key: 'high',    start: 50.55, end: 51.35, baseHz: 362.5 }
+    ]
+  },
+  sf24: {
+    id: 'sf24',
+    label: 'SF-24 Leclerc',
+    shortLabel: 'SF-24',
+    filename: 'ScuderiaFerrari24_Leclerc.wav',
+    slices: [
+      { key: 'low',     start: 64.70, end: 65.15, baseHz: 221.5 },
+      { key: 'overrun', start: 52.58, end: 53.08, baseHz: 288.5 },
+      { key: 'mid',     start: 99.90, end: 100.65, baseHz: 350.7 },
+      { key: 'high',    start: 10.10, end: 10.85, baseHz: 375.2 }
+    ]
+  },
+  mcl39_monaco: {
+    id: 'mcl39_monaco',
+    label: 'MCL39 Monaco 2025',
+    shortLabel: 'MCL39',
+    filename: "MONACO LAP RECORD! Lando Norris' Pole Lap \uFF5C 2025 Monaco Grand Prix \uFF5C Pirelli.mp3",
+    slices: [
+      { key: 'low',     start: 65.80, end: 66.28, baseHz: 272.0 },
+      { key: 'overrun', start: 15.15, end: 15.65, baseHz: 360.5 },
+      { key: 'mid',     start: 11.30, end: 11.90, baseHz: 351.8 },
+      { key: 'high',    start: 42.10, end: 42.90, baseHz: 376.5 }
+    ]
+  }
+};
 
 function updateSoundBadgeUI() {
-  const isSf24 = audio.soundMode === 'sf24';
+  const mode = audio.soundMode;
+  const spec = AUDIO_TRACKS[mode];
+  const isReal = !!spec;
   const btn = $('q-sound');
   if (btn) {
-    btn.textContent = isSf24 ? 'Sound: SF-24 [B]' : 'Sound: Synth [B]';
-    btn.classList.toggle('on', isSf24);
+    btn.textContent = isReal ? `Sound: ${spec.shortLabel} [B]` : 'Sound: Synth [B]';
+    btn.classList.toggle('on', isReal);
   }
   const gBadge = $('garage-sound-badge');
   if (gBadge) {
-    const wavTag = audio.wavReady ? 'Ready' : (audio.wavArrayBuffer ? 'Buffered' : 'Fallback Synth');
-    gBadge.textContent = isSf24 ? `Audio: SF-24 Real Engine (${wavTag}) [B]` : 'Audio: 2026 Synth [B]';
-    gBadge.classList.toggle('live', isSf24);
+    if (isReal) {
+      const tr = audio.tracks[mode];
+      const tag = tr && tr.ready ? 'Ready' : (tr && tr.arrayBuffer ? 'Buffered' : 'Fallback Synth');
+      gBadge.textContent = `Audio: ${spec.label} (${tag}) [B]`;
+    } else {
+      gBadge.textContent = 'Audio: 2026 Synth [B]';
+    }
+    gBadge.classList.toggle('live', isReal);
   }
 }
 
@@ -2146,11 +2199,18 @@ class F1Audio2026 {
     this.ctx = null;
     this.muted = false;
     this.ready = false;
-    this.soundMode = 'sf24';
-    this.wavArrayBuffer = null;
-    this.wavReady = false;
-    this.wavDecoding = false;
-    this.wavLayers = [];
+    this.soundMode = 'amr26_honda';
+    this.tracks = {};
+    for (const id of Object.keys(AUDIO_TRACKS)) {
+      this.tracks[id] = {
+        id,
+        arrayBuffer: null,
+        ready: false,
+        decoding: false,
+        layers: [],
+        trackGain: null
+      };
+    }
     this.wavFilter = null;
     this.wavBodyFilter = null;
     this.wavGain = null;
@@ -2159,12 +2219,26 @@ class F1Audio2026 {
     this.prevThr = 0;
     this.boost = 0;
   }
-  setWavArrayBuffer(buf) {
-    if (!buf) return;
-    this.wavArrayBuffer = buf;
+  get wavReady() {
+    if (this.soundMode !== 'synth' && this.tracks[this.soundMode]) {
+      return this.tracks[this.soundMode].ready;
+    }
+    return Object.values(this.tracks).some(t => t.ready);
+  }
+  getLoadedAudioTracks() {
+    return Object.freeze({
+      amr26_honda: this.tracks.amr26_honda.ready,
+      sf24: this.tracks.sf24.ready,
+      mcl39_monaco: this.tracks.mcl39_monaco.ready
+    });
+  }
+  setTrackArrayBuffer(trackId, buf) {
+    const tr = this.tracks[trackId];
+    if (!tr || !buf) return;
+    tr.arrayBuffer = buf;
     updateSoundBadgeUI();
-    if (this.ready && !this.wavReady && !this.wavDecoding) {
-      this._decodeAndStartWav();
+    if (this.ready && !tr.ready && !tr.decoding) {
+      this._decodeAndStartTrack(trackId);
     }
   }
   getMasterGain() {
@@ -2215,7 +2289,8 @@ class F1Audio2026 {
       }
     }
     const rms = Math.sqrt(sumSq / Math.max(1, outLen * nCh));
-    const norm = Math.min(4.0, targetRms / Math.max(1e-5, rms));
+    // 8.0x ceiling normalizes lower-RMS MP3 onboards (~0.021-0.041) to exact parity with SF-24 WAV (0.115)
+    const norm = Math.min(8.0, targetRms / Math.max(1e-5, rms));
     for (let c = 0; c < nCh; c++) {
       const dst = outBuf.getChannelData(c);
       for (let k = 0; k < outLen; k++) {
@@ -2224,52 +2299,45 @@ class F1Audio2026 {
     }
     return outBuf;
   }
-  async _decodeAndStartWav() {
-    if (!this.ctx || !this.wavArrayBuffer || this.wavReady || this.wavDecoding) return;
-    this.wavDecoding = true;
+  async _decodeAndStartTrack(trackId) {
+    const tr = this.tracks[trackId];
+    const spec = AUDIO_TRACKS[trackId];
+    if (!this.ctx || !tr || !spec || !tr.arrayBuffer || tr.ready || tr.decoding) return;
+    tr.decoding = true;
     try {
-      const decoded = await this.ctx.decodeAudioData(this.wavArrayBuffer.slice(0));
-      this.wavBodyFilter = this.ctx.createBiquadFilter();
-      this.wavBodyFilter.type = 'peaking';
-      this.wavBodyFilter.frequency.value = 1150;
-      this.wavBodyFilter.Q.value = 1.1;
-      this.wavBodyFilter.gain.value = 2.0;
+      const decoded = await this.ctx.decodeAudioData(tr.arrayBuffer.slice(0));
+      const trackGain = this.ctx.createGain();
+      trackGain.gain.value = 0.0;
+      trackGain.connect(this.wavBodyFilter);
 
-      this.wavFilter = this.ctx.createBiquadFilter();
-      this.wavFilter.type = 'lowpass';
-      this.wavFilter.frequency.value = 2400;
-      this.wavFilter.Q.value = 0.72;
-
-      this.wavGain = this.ctx.createGain();
-      this.wavGain.gain.value = 0.0;
-      this.wavBodyFilter.connect(this.wavFilter);
-      this.wavFilter.connect(this.wavGain);
-      this.wavGain.connect(this.master);
-
-      this.wavLayers = SF24_SLICES.map(spec => {
-        const buf = this._buildCrossfadedSliceBuffer(decoded, spec.start, spec.end, 0.050, 0.115);
+      tr.layers = spec.slices.map(sl => {
+        const buf = this._buildCrossfadedSliceBuffer(decoded, sl.start, sl.end, 0.050, 0.115);
         const src = this.ctx.createBufferSource();
         src.buffer = buf;
         src.loop = true;
         const g = this.ctx.createGain();
         g.gain.value = 0.0;
         src.connect(g);
-        g.connect(this.wavBodyFilter);
+        g.connect(trackGain);
         src.start();
-        return { key: spec.key, baseHz: spec.baseHz, src, gain: g };
+        return { key: sl.key, baseHz: sl.baseHz, src, gain: g };
       });
-      this.wavReady = true;
+      tr.trackGain = trackGain;
+      tr.ready = true;
       updateSoundBadgeUI();
     } catch (_) {
-      this.wavReady = false;
+      tr.ready = false;
     } finally {
-      this.wavDecoding = false;
+      tr.decoding = false;
     }
   }
   init() {
     if (this.ready) {
       if (this.ctx.state === 'suspended') this.ctx.resume();
-      if (this.wavArrayBuffer && !this.wavReady && !this.wavDecoding) this._decodeAndStartWav();
+      for (const id of Object.keys(this.tracks)) {
+        const tr = this.tracks[id];
+        if (tr.arrayBuffer && !tr.ready && !tr.decoding) this._decodeAndStartTrack(id);
+      }
       return;
     }
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -2279,6 +2347,24 @@ class F1Audio2026 {
     this.master = this.ctx.createGain();
     this.master.gain.value = 0.0;
     this.master.connect(this.ctx.destination);
+
+    // Shared real-engine filter & master gain bus (all 3 onboard tracks crossfade cleanly into this bus)
+    this.wavBodyFilter = this.ctx.createBiquadFilter();
+    this.wavBodyFilter.type = 'peaking';
+    this.wavBodyFilter.frequency.value = 1150;
+    this.wavBodyFilter.Q.value = 1.1;
+    this.wavBodyFilter.gain.value = 2.0;
+
+    this.wavFilter = this.ctx.createBiquadFilter();
+    this.wavFilter.type = 'lowpass';
+    this.wavFilter.frequency.value = 2400;
+    this.wavFilter.Q.value = 0.72;
+
+    this.wavGain = this.ctx.createGain();
+    this.wavGain.gain.value = 0.0;
+    this.wavBodyFilter.connect(this.wavFilter);
+    this.wavFilter.connect(this.wavGain);
+    this.wavGain.connect(this.master);
 
     // Exhaust soft-clipper waveshaper (gives authentic raspy V6 F1 bark)
     const shaper = this.ctx.createWaveShaper();
@@ -2392,7 +2478,9 @@ class F1Audio2026 {
     this.rumbleGain.connect(this.master);
 
     this.ready = true;
-    if (this.wavArrayBuffer) this._decodeAndStartWav();
+    for (const id of Object.keys(this.tracks)) {
+      if (this.tracks[id].arrayBuffer) this._decodeAndStartTrack(id);
+    }
   }
 
   triggerImpact(intensity) {
@@ -2457,8 +2545,17 @@ class F1Audio2026 {
       now, 0.025
     );
     const loadVol = (0.14 + throttle * 0.28 + (rpm / 13000) * 0.16) * shiftMod;
-    const useWav = this.wavReady && this.soundMode === 'sf24';
+    const activeTrack = this.soundMode !== 'synth' ? this.tracks[this.soundMode] : null;
+    const useWav = !!(activeTrack && activeTrack.ready);
     const kmh = Math.abs(speedMs) * 3.6;
+
+    // Crossfade track gains smoothly so [B] switches live with zero pops/clicks
+    for (const id of Object.keys(this.tracks)) {
+      const tr = this.tracks[id];
+      if (tr.trackGain) {
+        tr.trackGain.gain.setTargetAtTime(useWav && id === this.soundMode ? 1.0 : 0.0, now, 0.045);
+      }
+    }
 
     if (useWav && this.wavGain && this.wavFilter) {
       const smoothStep = (e0, e1, x) => {
@@ -2466,7 +2563,7 @@ class F1Audio2026 {
         return t * t * (3 - 2 * t);
       };
       const rpmNorm = Math.max(0, Math.min(1, (rpm - 4200) / 8400));
-      const puBias = voicing === 'honda' ? 1.03 : 0.98;
+      const puBias = this.soundMode === 'sf24' ? (voicing === 'honda' ? 1.03 : 0.98) : 1.0;
       const targetHz = (152 + rpmNorm * (455 - 152)) * puBias;
 
       let wLow = 1.0 - smoothStep(0.16, 0.38, rpmNorm);
@@ -2483,8 +2580,8 @@ class F1Audio2026 {
       const wSum = wLow + wMid + wHigh + wOverrun || 1.0;
 
       const weights = { low: wLow / wSum, mid: wMid / wSum, high: wHigh / wSum, overrun: wOverrun / wSum };
-      for (const layer of this.wavLayers) {
-        const rate = Math.max(0.58, Math.min(1.65, targetHz / layer.baseHz));
+      for (const layer of activeTrack.layers) {
+        const rate = Math.max(0.45, Math.min(1.65, targetHz / layer.baseHz));
         layer.src.playbackRate.setTargetAtTime(rate, now, 0.024);
         layer.gain.gain.setTargetAtTime(weights[layer.key] || 0, now, 0.03);
       }
@@ -3785,13 +3882,18 @@ function toggleMute() {
   showToast(audio.muted ? 'Audio Muted' : '2026 F1 Audio Enabled');
 }
 function toggleSoundMode() {
-  audio.soundMode = audio.soundMode === 'sf24' ? 'synth' : 'sf24';
+  const idx = AUDIO_TRACK_ORDER.indexOf(audio.soundMode);
+  audio.soundMode = AUDIO_TRACK_ORDER[(idx + 1) % AUDIO_TRACK_ORDER.length];
   updateSoundBadgeUI();
-  showToast(
-    audio.soundMode === 'sf24'
-      ? (audio.wavReady ? 'Sound Mode: SF-24 Real Engine' : 'Sound Mode: SF-24 (Fallback Synth until WAV loaded)')
-      : 'Sound Mode: 2026 Synth'
-  );
+  const spec = AUDIO_TRACKS[audio.soundMode];
+  if (spec) {
+    const tr = audio.tracks[audio.soundMode];
+    showToast(tr && tr.ready
+      ? `Sound: ${spec.label}`
+      : `Sound: ${spec.label} (Fallback Synth until loaded)`);
+  } else {
+    showToast('Sound: 2026 Synth');
+  }
 }
 function toggleDebugHud(force) {
   debugHudVisible = typeof force === 'boolean' ? force : !debugHudVisible;
@@ -4057,10 +4159,15 @@ const debugProxy = Object.freeze({
   get wallTriCount() { return spaPhysics.wallTriCount; },
   get soundMode() { return audio.soundMode; },
   get wavAudioReady() { return audio.wavReady; },
+  get loadedAudioTracks() { return audio.getLoadedAudioTracks(); },
+  get audioTrackOrder() { return Object.freeze([...AUDIO_TRACK_ORDER]); },
   get audioMasterGain() { return audio.getMasterGain(); },
   get amr26Path() { return ASSET_PATHS.amr26; },
   get loadedModels() { return Object.freeze({ spa: !!loadedAssets.spa, amr26: !!loadedAssets.amr26, audi: !!loadedAssets.audi }); },
-  get wavSlices() { return Object.freeze(SF24_SLICES.map(s => Object.freeze({ ...s }))); },
+  get wavSlices() {
+    const spec = AUDIO_TRACKS[audio.soundMode] || AUDIO_TRACKS.sf24;
+    return Object.freeze(spec.slices.map(s => Object.freeze({ ...s })));
+  },
   get playerMeshVisible() { const r = carRigs[selectedCarKey]; return !!(r && r.root.visible); },
   get rivalMeshVisible() { return !!(rival.rig && rival.rig.root.visible); },
   get playerMeshPos() {
