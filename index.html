@@ -365,7 +365,7 @@
         <div class="badge-row">
           <span class="pill live">2026 F1 Regulations</span>
           <span class="pill">Circuit de Spa-Francorchamps (6.97 km)</span>
-          <span class="pill">Real 3D GLB Models</span>
+          <span class="pill">Rapier3D Physics • Three.js Rendering</span>
         </div>
         <h1>SPA-FRANCORCHAMPS 2026 F1</h1>
         <div class="sub">Free-roam realistic 3D F1 driving simulator • 50/50 ICE + 350 kW MGU-K Hybrid Audio • Official 2026 Detailed AMR26 &amp; Audi R26</div>
@@ -503,7 +503,7 @@
   <div class="hud-top-right">
     <div class="quick-bar">
       <button class="qbtn" id="q-car" type="button">Car: AMR26 [V]</button>
-      <button class="qbtn" id="q-cam" type="button">Cam: Chase [C]</button>
+      <button class="qbtn" id="q-cam" type="button">Cam: Rear [C]</button>
       <button class="qbtn" id="q-night" type="button">Night [N]</button>
       <button class="qbtn" id="q-mute" type="button">Audio [M]</button>
       <button class="qbtn on" id="q-sound" type="button">Sound: AMR26 [B]</button>
@@ -573,13 +573,12 @@
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { initPhysicsEngine, SpaTrackColliders, SPA_POINTS, SPA_LENGTH } from './physics/track_colliders.js';
+import { F1VehicleController, FIXED_DT } from './physics/vehicle_controller.js';
 
 /* ============================================================================
-   1. EXACT SPA-FRANCORCHAMPS 2022 CENTERLINE (EXTRACTED DIRECTLY FROM spa.glb)
-   Length: 6,970.4 m | 240 evenly spaced 3D waypoints, Forward order from Start
+   1. CIRCUIT METADATA & CAR CONFIG (SPA_POINTS / SPA_LENGTH FROM RAPIER MODULE)
    ============================================================================ */
-const SPA_LENGTH = 6970.4;
-const SPA_POINTS = [[-327.0,21.7,-750.0],[-343.0,22.3,-774.2],[-359.1,22.9,-798.4],[-375.1,23.5,-822.6],[-390.8,24.2,-847.1],[-406.3,25.2,-871.6],[-421.9,26.5,-896.1],[-437.4,27.7,-920.6],[-443.8,28.0,-947.7],[-420.9,27.4,-963.0],[-393.0,26.0,-956.6],[-366.7,24.2,-944.4],[-340.6,22.4,-931.9],[-314.6,20.5,-919.0],[-289.0,18.6,-905.4],[-264.1,16.7,-890.6],[-239.7,14.8,-875.1],[-215.8,12.9,-858.6],[-192.4,11.3,-841.5],[-169.7,9.8,-823.5],[-147.9,8.4,-804.3],[-127.5,7.0,-783.7],[-107.7,5.5,-762.5],[-88.0,4.0,-741.2],[-68.4,2.6,-719.9],[-48.7,1.1,-698.5],[-29.1,-0.3,-677.1],[-9.5,-1.6,-655.8],[10.3,-2.8,-634.6],[30.5,-4.0,-613.7],[51.2,-5.1,-593.4],[72.8,-5.7,-573.9],[96.4,-5.4,-557.1],[120.8,-3.6,-541.5],[143.3,0.1,-523.6],[160.0,4.4,-500.3],[172.4,8.8,-474.5],[181.5,12.7,-447.2],[188.8,15.7,-419.2],[196.4,17.9,-391.3],[208.8,19.5,-365.1],[224.6,20.8,-340.8],[241.4,22.1,-317.1],[258.0,23.4,-293.4],[274.7,24.7,-269.6],[291.3,26.0,-245.9],[308.1,27.3,-222.2],[324.9,28.6,-198.5],[341.2,29.9,-174.5],[356.5,31.1,-149.9],[370.6,32.4,-124.5],[383.4,33.9,-98.5],[395.0,35.4,-71.9],[405.2,36.8,-44.8],[414.5,38.0,-17.3],[423.5,39.3,10.3],[432.6,40.6,37.9],[441.7,41.9,65.4],[450.7,43.2,93.0],[459.8,44.5,120.5],[468.9,45.9,148.1],[478.0,47.2,175.6],[487.1,48.5,203.2],[496.2,49.8,230.7],[505.4,51.2,258.3],[514.5,52.5,285.8],[523.6,53.8,313.4],[532.7,55.1,340.9],[541.8,56.4,368.4],[550.9,57.8,396.0],[560.0,59.1,423.5],[569.2,60.4,451.1],[578.3,61.8,478.6],[587.4,63.2,506.2],[596.5,64.5,533.7],[605.6,65.8,561.2],[614.7,67.1,588.8],[621.4,68.3,617.0],[620.3,69.4,645.8],[605.4,70.5,670.3],[583.8,71.4,689.5],[569.9,72.1,714.7],[568.2,72.8,743.5],[576.4,73.1,771.2],[587.6,73.4,798.0],[594.0,73.5,826.2],[590.9,73.2,855.0],[577.2,73.0,880.4],[556.5,72.7,900.6],[533.3,72.1,918.0],[510.0,71.3,935.4],[486.8,70.4,952.8],[463.6,69.3,970.3],[440.4,68.1,987.7],[417.2,66.7,1005.1],[394.0,65.2,1022.6],[370.9,63.6,1040.1],[347.8,61.7,1057.6],[321.8,59.7,1069.6],[293.3,57.6,1067.6],[270.9,55.4,1049.8],[261.3,53.3,1022.9],[267.3,51.3,995.0],[287.0,49.4,974.0],[310.7,47.3,957.3],[335.9,45.3,943.0],[360.9,43.3,928.4],[383.7,41.3,910.6],[399.2,39.0,886.4],[402.9,37.1,857.9],[395.2,35.2,830.1],[384.8,33.1,803.1],[374.4,31.0,776.1],[364.4,28.9,748.9],[354.8,26.9,721.5],[346.1,24.8,693.9],[338.5,22.8,666.0],[331.8,20.8,637.8],[325.4,18.8,609.5],[319.0,16.8,581.2],[312.8,14.8,553.0],[306.5,12.8,524.7],[300.4,10.8,496.4],[294.2,8.7,468.0],[287.2,6.7,440.0],[276.6,4.5,413.0],[261.6,2.5,388.3],[240.3,0.4,368.8],[214.7,-1.6,355.5],[186.6,-3.6,348.6],[157.7,-5.6,346.6],[128.8,-7.7,347.7],[100.3,-9.7,353.0],[73.5,-11.5,363.9],[48.8,-13.2,379.0],[26.3,-14.5,397.3],[7.5,-15.7,419.3],[-6.0,-16.8,444.9],[-15.8,-17.7,472.2],[-25.5,-18.5,499.6],[-35.2,-19.1,527.0],[-44.6,-19.6,554.5],[-53.4,-19.8,582.1],[-62.0,-19.9,609.9],[-70.8,-19.8,637.6],[-80.1,-19.5,665.1],[-89.8,-19.2,692.4],[-99.6,-18.9,719.8],[-112.1,-18.8,745.9],[-130.9,-18.5,768.0],[-155.8,-18.2,782.4],[-184.4,-18.0,786.4],[-212.7,-17.8,780.3],[-238.4,-17.8,766.9],[-266.0,-17.9,758.4],[-294.9,-18.1,760.5],[-320.9,-18.4,772.8],[-342.0,-18.5,792.7],[-357.6,-18.9,817.2],[-372.1,-19.4,842.3],[-386.6,-20.0,867.5],[-400.2,-20.7,893.1],[-413.2,-21.3,919.1],[-427.2,-22.1,944.5],[-446.5,-23.2,966.0],[-472.2,-24.3,978.8],[-500.8,-25.4,975.9],[-526.8,-26.4,963.2],[-550.9,-27.3,947.2],[-575.1,-27.9,931.1],[-599.1,-28.4,914.7],[-619.4,-28.7,894.1],[-634.5,-28.8,869.3],[-643.1,-28.5,841.7],[-644.7,-28.0,812.7],[-640.1,-27.2,784.2],[-631.0,-26.3,756.6],[-621.3,-25.5,729.2],[-609.2,-24.5,702.9],[-595.0,-23.6,677.6],[-579.0,-22.8,653.3],[-561.5,-21.8,630.2],[-542.8,-20.9,608.0],[-523.2,-19.9,586.6],[-503.2,-19.0,565.6],[-482.0,-18.2,545.7],[-459.5,-17.4,527.3],[-435.8,-16.6,510.6],[-411.0,-16.0,495.5],[-385.9,-15.3,480.9],[-360.7,-14.7,466.5],[-335.4,-14.1,452.2],[-310.2,-13.4,437.9],[-285.2,-12.8,423.1],[-261.0,-12.2,407.1],[-237.7,-11.7,389.8],[-215.3,-11.1,371.3],[-194.1,-10.5,351.5],[-174.4,-9.8,330.1],[-157.2,-9.0,306.8],[-142.3,-8.3,281.9],[-129.9,-7.4,255.6],[-118.9,-6.6,228.8],[-107.9,-5.8,201.9],[-96.9,-5.0,175.1],[-86.3,-4.2,148.0],[-78.8,-3.6,120.0],[-74.9,-2.9,91.2],[-75.2,-2.1,62.2],[-80.2,-1.4,33.7],[-89.2,-0.7,6.1],[-100.5,-0.3,-20.7],[-111.9,-0.0,-47.4],[-123.3,0.3,-74.1],[-134.6,0.7,-100.8],[-146.1,1.2,-127.5],[-157.6,1.8,-154.2],[-168.4,2.6,-181.1],[-177.9,3.5,-208.5],[-186.3,4.5,-236.3],[-192.4,5.6,-264.7],[-196.5,6.6,-293.4],[-200.3,7.7,-322.2],[-203.8,8.7,-351.0],[-207.3,9.8,-379.8],[-210.8,10.8,-408.6],[-212.5,11.7,-437.5],[-190.6,12.7,-453.2],[-162.1,13.6,-456.3],[-153.3,14.8,-482.3],[-166.9,15.8,-507.8],[-182.3,16.6,-532.4],[-197.9,17.3,-556.9],[-213.6,17.9,-581.3],[-229.5,18.5,-605.6],[-245.9,19.0,-629.6],[-262.3,19.5,-653.5],[-278.7,20.0,-677.5],[-295.0,20.6,-701.5],[-311.0,21.1,-725.8]];
 
 const CORNER_ZONES = [
   [0, 5, 'START / FINISH STRAIGHT'],
@@ -613,6 +612,7 @@ const CAR_META = {
     short: 'AMR26',
     accent: '#cedf3f',
     targetLen: 5.45,
+    rearPos: new THREE.Vector3(0, 2.08, -5.45),
     cockpitPos: new THREE.Vector3(0, 0.86, 0.04),
     tcamPos: new THREE.Vector3(0, 1.42, -0.26),
     nosePos: new THREE.Vector3(0, 0.56, 2.25),
@@ -623,6 +623,7 @@ const CAR_META = {
     short: 'AUDI R26',
     accent: '#f50537',
     targetLen: 5.40,
+    rearPos: new THREE.Vector3(0, 2.08, -5.42),
     cockpitPos: new THREE.Vector3(0, 0.86, 0.08),
     tcamPos: new THREE.Vector3(0, 1.42, -0.24),
     nosePos: new THREE.Vector3(0, 0.56, 2.20),
@@ -894,393 +895,175 @@ function buildTrackFloodlights() {
 buildTrackFloodlights();
 
 /* ============================================================================
-   5. SPATIAL HASH COLLISION & SURFACE ENGINE FOR REAL spa.glb (60 FPS)
+   5. RAPIER3D PHYSICS BRIDGE & PLAIN SPA.GLB BUFFER EXTRACTION
+   Three.js stays strictly for rendering; plain Float32/Uint32 buffers go to Rapier
    ============================================================================ */
-class SpaSpatialPhysics {
-  constructor(groundCell = 18, wallCell = 12) {
-    this.cell = groundCell;
-    this.wallCell = wallCell;
-    this.groundGrid = new Map();
-    this.wallGrid = new Map();
-    this.ready = false;
-    this.groundTriCount = 0;
-    this.wallTriCount = 0;
-    this.wallSegCount = 0;
-    this._queryStamp = 0;
-    this._cand = [];
-  }
-  _key(cx, cz) { return ((cx + 32768) << 16) | ((cz + 32768) & 0xffff); }
-  _addToGrid(grid, item, cellSize, minX, maxX, minZ, maxZ) {
-    const x0 = Math.floor(minX / cellSize), x1 = Math.floor(maxX / cellSize);
-    const z0 = Math.floor(minZ / cellSize), z1 = Math.floor(maxZ / cellSize);
-    for (let cx = x0; cx <= x1; cx++) {
-      for (let cz = z0; cz <= z1; cz++) {
-        const k = this._key(cx, cz);
-        let arr = grid.get(k);
-        if (!arr) { arr = []; grid.set(k, arr); }
-        arr.push(item);
+let rapierInstance = null;
+let rapierWorld = null;
+let trackColliders = null;
+let vehicleController = null;
+
+const physicsInitPromise = initPhysicsEngine()
+  .then(({ RAPIER, world }) => {
+    rapierInstance = RAPIER;
+    rapierWorld = world;
+    trackColliders = new SpaTrackColliders(RAPIER, world);
+    return { RAPIER, world };
+  })
+  .catch((err) => {
+    showLoaderError(`Failed to initialize Rapier3D WASM physics engine: <code>${err?.message || err}</code>`);
+    throw err;
+  });
+
+function extractSpaPhysicsBuffers(root) {
+  const t0 = performance.now();
+  root.updateMatrixWorld(true);
+
+  const cellKey = (cx, cz) => ((cx + 32768) << 16) | ((cz + 32768) & 0xffff);
+  const trackYMap = new Map();
+  for (let i = 0; i < SPA_POINTS.length; i++) {
+    const p = SPA_POINTS[i];
+    const gx = Math.floor(p[0] / 80), gz = Math.floor(p[2] / 80);
+    for (let ox = -1; ox <= 1; ox++) {
+      for (let oz = -1; oz <= 1; oz++) {
+        const k = cellKey(gx + ox, gz + oz);
+        const cur = trackYMap.get(k);
+        if (!cur) trackYMap.set(k, { min: p[1], max: p[1] });
+        else { if (p[1] < cur.min) cur.min = p[1]; if (p[1] > cur.max) cur.max = p[1]; }
       }
     }
   }
-  buildFromSpaRoot(root) {
-    const t0 = performance.now();
-    this.groundGrid.clear();
-    this.wallGrid.clear();
-    this.groundTriCount = 0;
-    this.wallTriCount = 0;
-    this.wallSegCount = 0;
-    root.updateMatrixWorld(true);
 
-    // Coarse track elevation map from SPA_POINTS to filter out high-altitude roofs/upper stands
-    const trackYMap = new Map();
-    for (let i = 0; i < SPA_POINTS.length; i++) {
-      const p = SPA_POINTS[i];
-      const gx = Math.floor(p[0] / 80), gz = Math.floor(p[2] / 80);
-      for (let ox = -1; ox <= 1; ox++) {
-        for (let oz = -1; oz <= 1; oz++) {
-          const k = this._key(gx + ox, gz + oz);
-          const cur = trackYMap.get(k);
-          if (!cur) trackYMap.set(k, { min: p[1], max: p[1] });
-          else { if (p[1] < cur.min) cur.min = p[1]; if (p[1] > cur.max) cur.max = p[1]; }
-        }
-      }
-    }
+  const classifyGround = (n) => {
+    if (n.includes('asph') || n.includes('road-ext') || n.includes('parking')) return 'asphalt';
+    if (n.includes('kerb') || n.includes('curb')) return 'kerb';
+    if (n.includes('sand') || n.includes('construction_dirt')) return 'gravel';
+    if (n.includes('grass') || n.includes('carpet') || n.includes('top-ext')) return 'grass';
+    return null;
+  };
+  const isWallMat = (n) => (
+    n.includes('grails') || n.includes('fence') || n.includes('walls') ||
+    n.includes('barriers') || n.includes('jersey') || n.includes('concrete-barrie') ||
+    n.includes('stone-wall') || n.includes('ivy-wall') || n.includes('tyre') ||
+    n.includes('tire') || n.includes('gstand') || n.includes('grandstand') ||
+    n.includes('box1-ppix') || n.includes('box1_map') || n.includes('box1_multimap') ||
+    n.includes('box-door') || n.includes('sbancamento') || n.includes('grilles') ||
+    n.includes('grille-alpha')
+  );
 
-    const vA = new THREE.Vector3(), vB = new THREE.Vector3(), vC = new THREE.Vector3();
-    const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), norm = new THREE.Vector3();
-    const segMap = new Map();
+  const groundBuckets = {
+    asphalt: { verts: [], idx: [] },
+    kerb: { verts: [], idx: [] },
+    grass: { verts: [], idx: [] },
+    gravel: { verts: [], idx: [] }
+  };
+  const wallSegMap = new Map();
+  let rawWallTris = 0;
 
-    const classifyGround = (n) => {
-      if (n.includes('asph') || n.includes('road-ext') || n.includes('parking')) return 'asphalt';
-      if (n.includes('kerb') || n.includes('curb')) return 'kerb';
-      if (n.includes('sand') || n.includes('construction_dirt')) return 'gravel';
-      if (n.includes('grass') || n.includes('carpet') || n.includes('top-ext')) return 'grass';
-      return null;
-    };
-    const isWallMat = (n) => (
-      n.includes('grails') || n.includes('fence') || n.includes('walls') ||
-      n.includes('barriers') || n.includes('jersey') || n.includes('concrete-barrie') ||
-      n.includes('stone-wall') || n.includes('ivy-wall') || n.includes('tyre') ||
-      n.includes('tire') || n.includes('gstand') || n.includes('grandstand') ||
-      n.includes('box1-ppix') || n.includes('box1_map') || n.includes('box1_multimap') ||
-      n.includes('box-door') || n.includes('sbancamento') || n.includes('grilles') ||
-      n.includes('grille-alpha')
-    );
+  const vA = new THREE.Vector3(), vB = new THREE.Vector3(), vC = new THREE.Vector3();
+  const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), norm = new THREE.Vector3();
 
-    root.traverse(obj => {
-      if (!obj.isMesh || !obj.geometry || !obj.material) return;
-      const mname = (obj.material.name || '').toLowerCase();
-      const surf = classifyGround(mname);
-      const wall = isWallMat(mname);
-      if (!surf && !wall) return;
+  root.traverse(obj => {
+    if (!obj.isMesh || !obj.geometry || !obj.material) return;
+    const mname = (obj.material.name || '').toLowerCase();
+    const surf = classifyGround(mname);
+    const wall = isWallMat(mname);
+    if (!surf && !wall) return;
 
-      const geo = obj.geometry;
-      const pos = geo.attributes.position;
-      if (!pos) return;
-      const idx = geo.index;
-      const matW = obj.matrixWorld;
-      const triCount = idx ? Math.floor(idx.count / 3) : Math.floor(pos.count / 3);
+    const geo = obj.geometry;
+    const pos = geo.attributes.position;
+    if (!pos) return;
+    const idx = geo.index;
+    const matW = obj.matrixWorld;
+    const triCount = idx ? Math.floor(idx.count / 3) : Math.floor(pos.count / 3);
 
-      for (let i = 0; i < triCount; i++) {
-        const i0 = idx ? idx.getX(i * 3) : i * 3;
-        const i1 = idx ? idx.getX(i * 3 + 1) : i * 3 + 1;
-        const i2 = idx ? idx.getX(i * 3 + 2) : i * 3 + 2;
-        vA.fromBufferAttribute(pos, i0).applyMatrix4(matW);
-        vB.fromBufferAttribute(pos, i1).applyMatrix4(matW);
-        vC.fromBufferAttribute(pos, i2).applyMatrix4(matW);
+    for (let i = 0; i < triCount; i++) {
+      const i0 = idx ? idx.getX(i * 3) : i * 3;
+      const i1 = idx ? idx.getX(i * 3 + 1) : i * 3 + 1;
+      const i2 = idx ? idx.getX(i * 3 + 2) : i * 3 + 2;
+      vA.fromBufferAttribute(pos, i0).applyMatrix4(matW);
+      vB.fromBufferAttribute(pos, i1).applyMatrix4(matW);
+      vC.fromBufferAttribute(pos, i2).applyMatrix4(matW);
 
-        e1.subVectors(vB, vA);
-        e2.subVectors(vC, vA);
-        norm.crossVectors(e1, e2);
-        const len = norm.length();
-        if (len < 1e-4) continue;
-        norm.divideScalar(len);
+      e1.subVectors(vB, vA);
+      e2.subVectors(vC, vA);
+      norm.crossVectors(e1, e2);
+      const len = norm.length();
+      if (len < 1e-4) continue;
+      norm.divideScalar(len);
 
-        const minX = Math.min(vA.x, vB.x, vC.x), maxX = Math.max(vA.x, vB.x, vC.x);
+      if (surf && Math.abs(norm.y) > 0.55) {
+        const b = groundBuckets[surf];
+        const base = b.verts.length / 3;
+        b.verts.push(vA.x, vA.y, vA.z, vB.x, vB.y, vB.z, vC.x, vC.y, vC.z);
+        if (norm.y >= 0) b.idx.push(base, base + 1, base + 2);
+        else b.idx.push(base, base + 2, base + 1);
+      } else if (wall && Math.abs(norm.y) < 0.72) {
         const minY = Math.min(vA.y, vB.y, vC.y), maxY = Math.max(vA.y, vB.y, vC.y);
-        const minZ = Math.min(vA.z, vB.z, vC.z), maxZ = Math.max(vA.z, vB.z, vC.z);
+        const mx = (vA.x + vB.x + vC.x) / 3, mz = (vA.z + vB.z + vC.z) / 3;
+        const yr = trackYMap.get(cellKey(Math.floor(mx / 80), Math.floor(mz / 80)));
+        if (yr && (minY > yr.max + 4.5 || maxY < yr.min - 8.0)) continue;
 
-        if (surf && Math.abs(norm.y) > 0.55) {
-          const ny = norm.y < 0 ? -norm.y : norm.y;
-          const nx = norm.y < 0 ? -norm.x : norm.x;
-          const nz = norm.y < 0 ? -norm.z : norm.z;
-          const tri = {
-            ax: vA.x, ay: vA.y, az: vA.z,
-            bx: vB.x, by: vB.y, bz: vB.z,
-            cx: vC.x, cy: vC.y, cz: vC.z,
-            nx, ny, nz, surf,
-            prio: surf === 'asphalt' ? 3 : surf === 'kerb' ? 2 : 1
-          };
-          this._addToGrid(this.groundGrid, tri, this.cell, minX, maxX, minZ, maxZ);
-          this.groundTriCount++;
-        } else if (wall && Math.abs(norm.y) < 0.72) {
-          // Skip high-altitude building roofs/upper grandstands far from track elevation
-          const mx = (vA.x + vB.x + vC.x) / 3, mz = (vA.z + vB.z + vC.z) / 3;
-          const yr = trackYMap.get(this._key(Math.floor(mx / 80), Math.floor(mz / 80)));
-          if (yr && (minY > yr.max + 4.5 || maxY < yr.min - 8.0)) continue;
+        const dAB = (vB.x - vA.x) * (vB.x - vA.x) + (vB.z - vA.z) * (vB.z - vA.z);
+        const dBC = (vC.x - vB.x) * (vC.x - vB.x) + (vC.z - vB.z) * (vC.z - vB.z);
+        const dCA = (vA.x - vC.x) * (vA.x - vC.x) + (vA.z - vC.z) * (vA.z - vC.z);
+        let x1, z1, x2, z2, maxD2;
+        if (dAB >= dBC && dAB >= dCA) { x1 = vA.x; z1 = vA.z; x2 = vB.x; z2 = vB.z; maxD2 = dAB; }
+        else if (dBC >= dCA) { x1 = vB.x; z1 = vB.z; x2 = vC.x; z2 = vC.z; maxD2 = dBC; }
+        else { x1 = vC.x; z1 = vC.z; x2 = vA.x; z2 = vA.z; maxD2 = dCA; }
+        if (maxD2 < 0.04) continue;
 
-          // Collapse vertical barrier triangle into its longest horizontal 2D footprint edge
-          const dAB = (vB.x - vA.x) * (vB.x - vA.x) + (vB.z - vA.z) * (vB.z - vA.z);
-          const dBC = (vC.x - vB.x) * (vC.x - vB.x) + (vC.z - vB.z) * (vC.z - vB.z);
-          const dCA = (vA.x - vC.x) * (vA.x - vC.x) + (vA.z - vC.z) * (vA.z - vC.z);
-          let x1, z1, x2, z2, maxD2;
-          if (dAB >= dBC && dAB >= dCA) { x1 = vA.x; z1 = vA.z; x2 = vB.x; z2 = vB.z; maxD2 = dAB; }
-          else if (dBC >= dCA) { x1 = vB.x; z1 = vB.z; x2 = vC.x; z2 = vC.z; maxD2 = dBC; }
-          else { x1 = vC.x; z1 = vC.z; x2 = vA.x; z2 = vA.z; maxD2 = dCA; }
-          if (maxD2 < 0.04) continue; // skip <20cm vertical post slivers
-
-          // Quantize to 0.25m to collapse corrugated Armco W-beams & double-sided fence faces cleanly
-          let qx1 = Math.round(x1 * 4), qz1 = Math.round(z1 * 4);
-          let qx2 = Math.round(x2 * 4), qz2 = Math.round(z2 * 4);
-          if (qx1 === qx2 && qz1 === qz2) continue;
-          if (qx1 > qx2 || (qx1 === qx2 && qz1 > qz2)) {
-            let t = qx1; qx1 = qx2; qx2 = t;
-            t = qz1; qz1 = qz2; qz2 = t;
-          }
-          const yBucket = Math.round(minY / 3);
-          const skey = `${qx1},${qz1},${qx2},${qz2},${yBucket}`;
-          let seg = segMap.get(skey);
-          if (seg) {
-            if (minY < seg.minY) seg.minY = minY;
-            if (maxY > seg.maxY) seg.maxY = maxY;
-          } else {
-            const ex = x2 - x1, ez = z2 - z1;
-            const l2 = ex * ex + ez * ez;
-            const segLen = Math.sqrt(l2);
-            seg = {
-              x1, z1, x2, z2, ex, ez, l2, len: segLen,
-              nx: -ez / segLen, nz: ex / segLen,
-              minY, maxY, _q: 0
-            };
-            segMap.set(skey, seg);
-          }
-          this.wallTriCount++;
+        let qx1 = Math.round(x1 * 4), qz1 = Math.round(z1 * 4);
+        let qx2 = Math.round(x2 * 4), qz2 = Math.round(z2 * 4);
+        if (qx1 === qx2 && qz1 === qz2) continue;
+        if (qx1 > qx2 || (qx1 === qx2 && qz1 > qz2)) {
+          let t = qx1; qx1 = qx2; qx2 = t;
+          t = qz1; qz1 = qz2; qz2 = t;
         }
-      }
-    });
-
-    for (const seg of segMap.values()) {
-      const sMinX = Math.min(seg.x1, seg.x2) - 1.5;
-      const sMaxX = Math.max(seg.x1, seg.x2) + 1.5;
-      const sMinZ = Math.min(seg.z1, seg.z2) - 1.5;
-      const sMaxZ = Math.max(seg.z1, seg.z2) + 1.5;
-      this._addToGrid(this.wallGrid, seg, this.wallCell, sMinX, sMaxX, sMinZ, sMaxZ);
-      this.wallSegCount++;
-    }
-    this.ready = true;
-    console.log(`[SpaPhysics] Indexed ${this.groundTriCount} ground tris & ${this.wallSegCount} barrier segs (from ${this.wallTriCount} tris) in ${(performance.now() - t0).toFixed(0)} ms.`);
-  }
-
-  sampleGround(x, z, refY) {
-    const cx = Math.floor(x / this.cell), cz = Math.floor(z / this.cell);
-    const tris = this.groundGrid.get(this._key(cx, cz));
-    let bestY = -1e9, bestScore = -1e9, bestTri = null;
-    if (tris) {
-      for (let i = 0; i < tris.length; i++) {
-        const t = tris[i];
-        const v0x = t.cx - t.ax, v0z = t.cz - t.az;
-        const v1x = t.bx - t.ax, v1z = t.bz - t.az;
-        const v2x = x - t.ax,    v2z = z - t.az;
-        const d00 = v0x * v0x + v0z * v0z;
-        const d01 = v0x * v1x + v0z * v1z;
-        const d11 = v1x * v1x + v1z * v1z;
-        const denom = d00 * d11 - d01 * d01;
-        if (Math.abs(denom) < 1e-6) continue;
-        const d20 = v2x * v0x + v2z * v0z;
-        const d21 = v2x * v1x + v2z * v1z;
-        const u = (d11 * d20 - d01 * d21) / denom;
-        if (u < -0.015 || u > 1.015) continue;
-        const v = (d00 * d21 - d01 * d20) / denom;
-        if (v < -0.015 || u + v > 1.015) continue;
-        const y = t.ay + u * (t.cy - t.ay) + v * (t.by - t.ay);
-        const dy = Math.abs(y - refY);
-        if (dy > 6.0) continue;
-        const score = t.prio * 0.25 - dy;
-        if (score > bestScore) {
-          bestScore = score;
-          bestY = y;
-          bestTri = t;
+        const yBucket = Math.round(minY / 3);
+        const skey = `${qx1},${qz1},${qx2},${qz2},${yBucket}`;
+        let seg = wallSegMap.get(skey);
+        if (seg) {
+          if (minY < seg.minY) seg.minY = minY;
+          if (maxY > seg.maxY) seg.maxY = maxY;
+        } else {
+          wallSegMap.set(skey, { x1, z1, x2, z2, minY, maxY });
         }
+        rawWallTris++;
       }
     }
-    if (bestTri) {
-      return { hit: true, y: bestY, nx: bestTri.nx, ny: bestTri.ny, nz: bestTri.nz, surface: bestTri.surf };
-    }
-    return { hit: false, y: refY, nx: 0, ny: 1, nz: 0, surface: 'grass' };
+  });
+
+  // Pack watertight vertical barrier quads (2 tris per deduplicated Armco/fence/wall segment) for fast Rapier BVH + zero under-rail gaps
+  const segCount = wallSegMap.size;
+  const wallVerts = new Float32Array(segCount * 4 * 3);
+  const wallIndices = new Uint32Array(segCount * 2 * 3);
+  let vo = 0, io = 0, vBase = 0;
+  for (const s of wallSegMap.values()) {
+    const y0 = s.minY - 0.30;
+    const y1 = Math.max(s.maxY, s.minY + 1.85);
+    wallVerts[vo++] = s.x1; wallVerts[vo++] = y0; wallVerts[vo++] = s.z1;
+    wallVerts[vo++] = s.x2; wallVerts[vo++] = y0; wallVerts[vo++] = s.z2;
+    wallVerts[vo++] = s.x2; wallVerts[vo++] = y1; wallVerts[vo++] = s.z2;
+    wallVerts[vo++] = s.x1; wallVerts[vo++] = y1; wallVerts[vo++] = s.z1;
+    wallIndices[io++] = vBase;     wallIndices[io++] = vBase + 1; wallIndices[io++] = vBase + 2;
+    wallIndices[io++] = vBase;     wallIndices[io++] = vBase + 2; wallIndices[io++] = vBase + 3;
+    vBase += 4;
   }
 
-  _collectWallCandidates(minX, maxX, minZ, maxZ, py) {
-    const cand = this._cand;
-    cand.length = 0;
-    const stamp = ++this._queryStamp;
-    const x0 = Math.floor(minX / this.wallCell), x1 = Math.floor(maxX / this.wallCell);
-    const z0 = Math.floor(minZ / this.wallCell), z1 = Math.floor(maxZ / this.wallCell);
-    for (let cx = x0; cx <= x1; cx++) {
-      for (let cz = z0; cz <= z1; cz++) {
-        const list = this.wallGrid.get(this._key(cx, cz));
-        if (!list) continue;
-        for (let i = 0; i < list.length; i++) {
-          const w = list[i];
-          if (w._q === stamp) continue;
-          w._q = stamp;
-          if (py + 1.15 < w.minY || py - 0.35 > w.maxY) continue;
-          cand.push(w);
-        }
-      }
-    }
-    return cand;
+  const ground = {};
+  for (const k of ['asphalt', 'kerb', 'grass', 'gravel']) {
+    ground[k] = {
+      vertices: new Float32Array(groundBuckets[k].verts),
+      indices: new Uint32Array(groundBuckets[k].idx)
+    };
   }
-
-  _findEarliestSegmentCrossing(ax, az, bx, bz, cand) {
-    const dx = bx - ax, dz = bz - az;
-    if (dx * dx + dz * dz < 1e-10) return null;
-    let bestT = 2.0, bestSeg = null;
-    for (let i = 0; i < cand.length; i++) {
-      const w = cand[i];
-      const denom = dx * w.ez - dz * w.ex;
-      if (Math.abs(denom) < 1e-7) continue;
-      const rx = w.x1 - ax, rz = w.z1 - az;
-      const t = (rx * w.ez - rz * w.ex) / denom;
-      if (t < -1e-4 || t > 1.0 || t >= bestT) continue;
-      const u = (rx * dz - rz * dx) / denom;
-      const padU = 0.06 / w.len;
-      if (u >= -padU && u <= 1.0 + padU) {
-        bestT = t;
-        bestSeg = w;
-      }
-    }
-    return bestSeg ? { t: Math.max(0, bestT), seg: bestSeg } : null;
-  }
-
-  // Continuous swept segment crossing + 6-iteration approaching-side Gauss-Seidel solver (zero 350 km/h tunneling!)
-  resolveSweptWallCollision(prevX, prevZ, curX, curZ, py, radius) {
-    const pad = radius + 0.6;
-    const cand = this._collectWallCandidates(
-      Math.min(prevX, curX) - pad, Math.max(prevX, curX) + pad,
-      Math.min(prevZ, curZ) - pad, Math.max(prevZ, curZ) + pad,
-      py
-    );
-    if (!cand.length) return { hit: false, x: curX, z: curZ, nx: 0, nz: 0 };
-
-    let hit = false;
-    let sumNx = 0, sumNz = 0;
-
-    // Stage A: Continuous swept crossing prevention (up to 2 passes for V-corners)
-    for (let pass = 0; pass < 2; pass++) {
-      const cross = this._findEarliestSegmentCrossing(prevX, prevZ, curX, curZ, cand);
-      if (!cross) break;
-      const w = cross.seg;
-      const dx = curX - prevX, dz = curZ - prevZ;
-      let nx = w.nx, nz = w.nz;
-      const sidePrev = (prevX - w.x1) * nx + (prevZ - w.z1) * nz;
-      if (sidePrev < -1e-5 || (Math.abs(sidePrev) <= 1e-5 && (dx * nx + dz * nz) > 0)) {
-        nx = -nx; nz = -nz;
-      }
-      const hitX = prevX + dx * cross.t;
-      const hitZ = prevZ + dz * cross.t;
-      curX = hitX + nx * (radius + 0.02);
-      curZ = hitZ + nz * (radius + 0.02);
-      sumNx += nx; sumNz += nz;
-      hit = true;
-    }
-
-    // Stage B: 6-iteration Gauss-Seidel circle-vs-segment solver strictly preserving approaching side
-    for (let iter = 0; iter < 6; iter++) {
-      let bestPen = 0.002, bestNx = 0, bestNz = 0;
-      for (let i = 0; i < cand.length; i++) {
-        const w = cand[i];
-        const t = Math.max(0, Math.min(1, ((curX - w.x1) * w.ex + (curZ - w.z1) * w.ez) / w.l2));
-        const qx = w.x1 + t * w.ex, qz = w.z1 + t * w.ez;
-        const vx = curX - qx, vz = curZ - qz;
-        const d2 = vx * vx + vz * vz;
-
-        let pen = 0, pnx = 0, pnz = 0;
-        if (t > 0.001 && t < 0.999) {
-          const prevSigned = (prevX - w.x1) * w.nx + (prevZ - w.z1) * w.nz;
-          if (Math.abs(prevSigned) > 0.02) {
-            const sgn = prevSigned > 0 ? 1 : -1;
-            const curSigned = ((curX - w.x1) * w.nx + (curZ - w.z1) * w.nz) * sgn;
-            if (curSigned < radius) {
-              pen = radius - curSigned;
-              pnx = w.nx * sgn;
-              pnz = w.nz * sgn;
-            }
-          } else if (d2 < radius * radius && d2 > 1e-8) {
-            const d = Math.sqrt(d2);
-            pen = radius - d;
-            pnx = vx / d;
-            pnz = vz / d;
-          }
-        } else if (d2 < radius * radius && d2 > 1e-8) {
-          const d = Math.sqrt(d2);
-          pen = radius - d;
-          pnx = vx / d;
-          pnz = vz / d;
-        }
-        if (pen > bestPen) {
-          bestPen = pen;
-          bestNx = pnx;
-          bestNz = pnz;
-        }
-      }
-      if (bestPen <= 0.002) break;
-      curX += bestNx * bestPen;
-      curZ += bestNz * bestPen;
-      sumNx += bestNx;
-      sumNz += bestNz;
-      hit = true;
-    }
-
-    // Stage C: Final invariant check — never allow resolved position to lie across ANY barrier segment from prevPos
-    const postCross = this._findEarliestSegmentCrossing(prevX, prevZ, curX, curZ, cand);
-    if (postCross) {
-      const w = postCross.seg;
-      let nx = w.nx, nz = w.nz;
-      if ((prevX - w.x1) * nx + (prevZ - w.z1) * nz < 0) { nx = -nx; nz = -nz; }
-      curX = prevX + nx * 0.05;
-      curZ = prevZ + nz * 0.05;
-      sumNx += nx; sumNz += nz;
-      hit = true;
-    }
-
-    if (hit) {
-      const nLen = Math.hypot(sumNx, sumNz) || 1;
-      return { hit: true, x: curX, z: curZ, nx: sumNx / nLen, nz: sumNz / nLen };
-    }
-    return { hit: false, x: curX, z: curZ, nx: 0, nz: 0 };
-  }
-
-  // Lightweight proximity push used by Chase Cam anti-clipping
-  resolveWallCollision(px, py, pz, radius) {
-    const pad = radius + 0.4;
-    const cand = this._collectWallCandidates(px - pad, px + pad, pz - pad, pz + pad, py);
-    if (!cand.length) return { hit: false, px: 0, pz: 0, nx: 0, nz: 0 };
-    let pushX = 0, pushZ = 0, avgNx = 0, avgNz = 0, hitCount = 0;
-    const r2 = radius * radius;
-    for (let i = 0; i < cand.length; i++) {
-      const w = cand[i];
-      const t = Math.max(0, Math.min(1, ((px - w.x1) * w.ex + (pz - w.z1) * w.ez) / w.l2));
-      const dx = px - (w.x1 + t * w.ex), dz = pz - (w.z1 + t * w.ez);
-      const d2 = dx * dx + dz * dz;
-      if (d2 < r2 && d2 > 1e-6) {
-        const d = Math.sqrt(d2);
-        const pen = radius - d;
-        const nx = dx / d, nz = dz / d;
-        pushX += nx * pen; pushZ += nz * pen;
-        avgNx += nx; avgNz += nz;
-        hitCount++;
-      }
-    }
-    if (hitCount > 0) {
-      const nLen = Math.hypot(avgNx, avgNz) || 1;
-      const pLen = Math.hypot(pushX, pushZ);
-      const maxPush = Math.min((pLen / hitCount) * 1.25, 0.55);
-      return { hit: true, px: (avgNx / nLen) * maxPush, pz: (avgNz / nLen) * maxPush, nx: avgNx / nLen, nz: avgNz / nLen };
-    }
-    return { hit: false, px: 0, pz: 0, nx: 0, nz: 0 };
-  }
+  console.log(`[SpaBuffers] Extracted plain Rapier buffers (${segCount} dedup barrier quads from ${rawWallTris} tris) in ${(performance.now() - t0).toFixed(0)} ms.`);
+  return {
+    ground,
+    walls: { vertices: wallVerts, indices: wallIndices, triCount: segCount * 2, segCount }
+  };
 }
-const spaPhysics = new SpaSpatialPhysics(18, 12);
 
 /* ============================================================================
    6. LIVE COCKPIT DASHBOARD CANVAS & SHARED CAR RIG HELPERS (AMR26 & AUDI R26)
@@ -1387,16 +1170,17 @@ function showLoaderError(msg) {
 
 function updateLaunchButton() {
   const btn = $('btn-start');
-  const spaOk = !!loadedAssets.spa;
+  const spaOk = !!loadedAssets.spa && !!(trackColliders && trackColliders.ready) && !!vehicleController;
   const carOk = !!loadedAssets[selectedCarKey];
   if (spaOk && carOk) {
     btn.disabled = false;
     btn.textContent = `DRIVE ${CAR_META[selectedCarKey].short} AT SPA →`;
-    $('loader-summary').textContent = 'Real 3D models ready!';
+    $('loader-summary').textContent = 'Rapier3D physics & real 3D models ready!';
   } else {
     btn.disabled = true;
     const missing = [];
-    if (!spaOk) missing.push('Spa');
+    if (!loadedAssets.spa) missing.push('Spa');
+    else if (!spaOk) missing.push('Rapier3D');
     if (!carOk) missing.push(CAR_META[selectedCarKey].short);
     btn.textContent = `WAITING FOR: ${missing.join(' + ')}`;
   }
@@ -1516,6 +1300,7 @@ function buildCarRig(key, gltfScene) {
     modelWrap,
     frontSteerPivots: [],
     wheelSpinPivots: [],
+    wheelDebug: [],
     steeringWheelNode: null,
     drsFlapPivot: null,
     brakeDiscMats: [],
@@ -1631,6 +1416,7 @@ function splitCarWheelsIntoPivots(rig, gltfScene) {
     n.startsWith('sidewall') || n.startsWith('tread') || n.startsWith('disc')
   );
   const isTyreMat = (n) => n.startsWith('sidewall') || n.startsWith('tread');
+  const isDiscMat = (n) => n.startsWith('disc');
   const wheelMeshes = [];
   gltfScene.traverse(obj => {
     if (!obj.isMesh || !obj.material || !obj.geometry || !obj.geometry.attributes.position) return;
@@ -1639,11 +1425,11 @@ function splitCarWheelsIntoPivots(rig, gltfScene) {
   });
   if (!wheelMeshes.length) return;
 
-  const quadBoxes = {
-    fl: { tyre: new THREE.Box3(), any: new THREE.Box3() },
-    fr: { tyre: new THREE.Box3(), any: new THREE.Box3() },
-    rl: { tyre: new THREE.Box3(), any: new THREE.Box3() },
-    rr: { tyre: new THREE.Box3(), any: new THREE.Box3() }
+  const quadPts = {
+    fl: { disc: [], tyre: [], any: [] },
+    fr: { disc: [], tyre: [], any: [] },
+    rl: { disc: [], tyre: [], any: [] },
+    rr: { disc: [], tyre: [], any: [] }
   };
   const splitRecords = [];
 
@@ -1653,9 +1439,11 @@ function splitCarWheelsIntoPivots(rig, gltfScene) {
     const idx = geo.index;
     const n = (obj.material.name || '').toLowerCase();
     const isTyre = isTyreMat(n);
+    const isDisc = isDiscMat(n);
     const triCount = idx ? Math.floor(idx.count / 3) : Math.floor(pos.count / 3);
     toBody.multiplyMatrices(bodyInv, obj.matrixWorld);
     const buckets = { fl: [], fr: [], rl: [], rr: [], other: [] };
+    const seenByQuad = { fl: new Set(), fr: new Set(), rl: new Set(), rr: new Set() };
 
     for (let t = 0; t < triCount; t++) {
       const i0 = idx ? idx.getX(t * 3) : t * 3;
@@ -1670,29 +1458,101 @@ function splitCarWheelsIntoPivots(rig, gltfScene) {
       if (Math.abs(mx) > 0.35 && my < 0.84 && Math.abs(mz) > 0.85) {
         const q = (mz > 0 ? 'f' : 'r') + (mx > 0 ? 'l' : 'r');
         buckets[q].push(i0, i1, i2);
-        quadBoxes[q].any.expandByPoint(vA).expandByPoint(vB).expandByPoint(vC);
-        if (isTyre) quadBoxes[q].tyre.expandByPoint(vA).expandByPoint(vB).expandByPoint(vC);
+        const qSeen = seenByQuad[q];
+        const recVert = (vi, v) => {
+          if (qSeen.has(vi)) return;
+          qSeen.add(vi);
+          const pt = [v.x, v.y, v.z];
+          if (isDisc) quadPts[q].disc.push(pt);
+          else if (isTyre) quadPts[q].tyre.push(pt);
+          else quadPts[q].any.push(pt);
+        };
+        recVert(i0, vA); recVert(i1, vB); recVert(i2, vC);
       } else {
         buckets.other.push(i0, i1, i2);
       }
     }
-    splitRecords.push({ obj, buckets });
+    splitRecords.push({ obj, buckets, isTyre });
   }
 
+  // Fit exact 3D cambered/toed axle vector from disc plane x = ay*y + az*z + c -> normal (1, -ay, -az)
+  const fitAxleVector = (discPts) => {
+    if (!discPts || discPts.length < 12) return new THREE.Vector3(1, 0, 0);
+    let sx = 0, sy = 0, sz = 0;
+    const n = discPts.length;
+    for (let i = 0; i < n; i++) { sx += discPts[i][0]; sy += discPts[i][1]; sz += discPts[i][2]; }
+    const mx = sx / n, my = sy / n, mz = sz / n;
+    let syy = 0, szz = 0, syz = 0, sxy = 0, sxz = 0;
+    for (let i = 0; i < n; i++) {
+      const dx = discPts[i][0] - mx, dy = discPts[i][1] - my, dz = discPts[i][2] - mz;
+      syy += dy * dy; szz += dz * dz; syz += dy * dz; sxy += dx * dy; sxz += dx * dz;
+    }
+    const det = syy * szz - syz * syz;
+    if (Math.abs(det) < 1e-8) return new THREE.Vector3(1, 0, 0);
+    const ay = (szz * sxy - syz * sxz) / det;
+    const az = (syy * sxz - syz * sxy) / det;
+    // Clamp unrealistic fits (>12 deg) as defensive guard
+    if (Math.abs(ay) > 0.22 || Math.abs(az) > 0.22) return new THREE.Vector3(1, 0, 0);
+    return new THREE.Vector3(1, -ay, -az).normalize();
+  };
+
   const pivots = {};
+  const worldUp = new THREE.Vector3(0, 1, 0);
   for (const q of ['fl', 'fr', 'rl', 'rr']) {
-    const box = !quadBoxes[q].tyre.isEmpty() ? quadBoxes[q].tyre : quadBoxes[q].any;
-    if (box.isEmpty()) continue;
-    const ctr = box.getCenter(new THREE.Vector3());
+    const refPts = quadPts[q].tyre.length ? quadPts[q].tyre : quadPts[q].any;
+    if (!refPts.length) continue;
+
+    // 1. Exact 3D axle unit vector (captures front negative camber +-2.87 deg so spin has zero precession wobble!)
+    const axis = fitAxleVector(quadPts[q].disc);
+    const vVec = new THREE.Vector3().crossVectors(axis, worldUp).normalize(); // ~ +Z
+    const uVec = new THREE.Vector3().crossVectors(vVec, axis).normalize();    // ~ +Y
+
+    // 2. Project tyre-only vertices into exact wheel basis (axis, u, v) for sub-millimeter concentric hub center
+    let minA = Infinity, maxA = -Infinity, minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity;
+    for (let i = 0; i < refPts.length; i++) {
+      const p = refPts[i];
+      const pa = p[0] * axis.x + p[1] * axis.y + p[2] * axis.z;
+      const pu = p[0] * uVec.x + p[1] * uVec.y + p[2] * uVec.z;
+      const pv = p[0] * vVec.x + p[1] * vVec.y + p[2] * vVec.z;
+      if (pa < minA) minA = pa; if (pa > maxA) maxA = pa;
+      if (pu < minU) minU = pu; if (pu > maxU) maxU = pu;
+      if (pv < minV) minV = pv; if (pv > maxV) maxV = pv;
+    }
+    const ca = (minA + maxA) * 0.5;
+    const cu = (minU + maxU) * 0.5;
+    const cv = (minV + maxV) * 0.5;
+    const ctr = new THREE.Vector3(
+      ca * axis.x + cu * uVec.x + cv * vVec.x,
+      ca * axis.y + cu * uVec.y + cv * vVec.y,
+      ca * axis.z + cu * uVec.z + cv * vVec.z
+    );
+
+    // 3. Nested pivot order: steerPivot (upright Y-steer) -> camberFrame (static exact axle basis) -> spinPivot (X-spin)
     const steerPivot = new THREE.Group();
     steerPivot.name = `wheel_steer_${q}`;
     steerPivot.position.copy(ctr);
+
+    const camberFrame = new THREE.Group();
+    camberFrame.name = `wheel_camber_${q}`;
+    const frameMat = new THREE.Matrix4().makeBasis(axis, uVec, vVec);
+    camberFrame.quaternion.setFromRotationMatrix(frameMat);
+    steerPivot.add(camberFrame);
+
     const spinPivot = new THREE.Group();
     spinPivot.name = `wheel_spin_${q}`;
-    steerPivot.add(spinPivot);
+    camberFrame.add(spinPivot);
+
     rig.bodyTilt.add(steerPivot);
     if (q === 'fl' || q === 'fr') rig.frontSteerPivots.push(steerPivot);
     rig.wheelSpinPivots.push(spinPivot);
+    rig.wheelDebug.push({
+      id: q,
+      hubLocal: ctr.clone(),
+      axis: axis.clone(),
+      camberDeg: Math.atan2(-axis.y, axis.x) * (180 / Math.PI),
+      steerPivot,
+      spinPivot
+    });
     pivots[q] = spinPivot;
   }
   rig.bodyTilt.updateMatrixWorld(true);
@@ -1984,12 +1844,32 @@ async function loadGLBAsset(key, urlOrBlob, revokeAfter = false) {
           spaGroup = gltf.scene;
           fixSpaMaterials(spaGroup);
           scene.add(spaGroup);
-          setAssetUI(key, 'Indexing physics...', 96, 'loading');
-          setTimeout(() => {
-            spaPhysics.buildFromSpaRoot(spaGroup);
-            setAssetUI(key, 'Loaded (80 MB)', 100, 'ok');
-            updateLaunchButton();
-            resolve(gltf);
+          setAssetUI(key, 'Building Rapier3D colliders...', 96, 'loading');
+          setTimeout(async () => {
+            try {
+              await physicsInitPromise;
+              const buffers = extractSpaPhysicsBuffers(spaGroup);
+              trackColliders.buildFromMeshBuffers(buffers);
+              if (!vehicleController) {
+                vehicleController = new F1VehicleController(rapierInstance, rapierWorld, trackColliders, {
+                  onImpact: (intensity) => audio.triggerImpact(intensity),
+                  onLapComplete: (lapSec, isBest) => {
+                    showToast(
+                      isBest ? `NEW BEST LAP: ${fmtLap(lapSec)}` : `LAP COMPLETE: ${fmtLap(lapSec)}`,
+                      isBest ? 3200 : 2600
+                    );
+                  }
+                });
+                trackColliders.initRivalBody(0.025, 56);
+              }
+              setAssetUI(key, 'Loaded (Rapier3D BVH)', 100, 'ok');
+              updateLaunchButton();
+              resolve(gltf);
+            } catch (e) {
+              setAssetUI(key, 'Rapier3D Error', 0, 'err');
+              showLoaderError(`Rapier3D collider initialization failed: <code>${e?.message || e}</code>`);
+              reject(e);
+            }
           }, 20);
         } else {
           const rig = buildCarRig(key, gltf.scene);
@@ -2683,7 +2563,7 @@ function updateParticles(dt) {
 }
 
 /* ============================================================================
-   10. REALISTIC 2026 F1 SIM-CADE PHYSICS (120 HZ FIXED TIMESTEP) + RIVAL + LAPS
+   10. RAPIER3D VEHICLE BRIDGE, VISUAL SYNC & INPUT STATE (THREE.JS RENDERING)
    ============================================================================ */
 const keys = Object.create(null);
 function clearAllKeys() {
@@ -2695,234 +2575,197 @@ function blurActiveElement() {
   }
 }
 
-const CAM_NAMES = ['Chase', 'T-Cam', 'Cockpit', 'Nose'];
+const CAM_NAMES = ['Rear', 'T-Cam', 'Cockpit', 'Nose'];
 let camMode = 0;
 let nightMode = false;
 let nightBlend = 0.0;
 let paused = false;
 let gameStarted = false;
 let debugHudVisible = false;
+let ersBoostOn = false;
 
-const FIXED_DT = 1 / 120;
-const MAX_FRAME_DT = 0.05;
-const MAX_SUBSTEPS = 8;
-let physicsAccum = 0;
 let lastFrameTime = null;
-let physicsStepCount = 0;
 let lastSubsteps = 0;
 let lastClampedDt = 0;
 let currentFps = 60;
+let rivalRig = null;
 
 const testSpawnMode = new URLSearchParams(window.location.search).get('testSpawn');
 
-// 2026 F1 Physics Constants (calibrated to 2026 F1 @ Spa-Francorchamps targets)
-const PHYS = {
-  wheelbase: 3.41,
-  axleA: 1.75,               // CG to front axle (m)
-  axleB: 1.66,               // CG to rear axle (m)
-  halfTrack: 0.92,
-  aeroDownforceK: 0.00034,   // downforceMult = 1 + k * speed^2 (~3.7x at 320 km/h)
-  aeroDragZ: 0.00116,        // Z-Mode (high downforce) quadratic drag
-  aeroDragX: 0.000815,       // X-Mode (low drag straight) quadratic drag -> 335-350 km/h on Kemmel
-  baseTractionAccel: 12.25,  // launch/traction cap base (m/s^2) -> 0-100 ~2.6s
-  powerPerKg: 1015,          // 2026 50/50 ICE + 350 kW MGU-K specific power (W/kg) -> 0-200 ~4.5-4.6s
-  ersBonusPowerPerKg: 42,    // ERS Overtake bonus specific power (W/kg)
-  muLatBase: 1.92,           // agile Monoposto mechanical lateral grip mu (La Source/Eau Rouge/Pouhon)
-  steerLowRad: 0.506,        // ~29.0 deg full steering lock at <= 80 km/h (crisp La Source & Bus Stop)
-  steerHighRad: 0.066,       // ~3.78 deg stable precision lock at >= 320 km/h (composed high-speed line)
-  trackSplineHalfW: 10.5     // fallback spline half-width off-track check (m)
-};
-
-// Pre-allocated scratch math objects (zero per-step GC allocations at 120 Hz)
-const _tmpGroundNorm = new THREE.Vector3(0, 1, 0);
-const _tmpWorldUp = new THREE.Vector3(0, 1, 0);
-const _tmpFwd = new THREE.Vector3();
-const _tmpLeft = new THREE.Vector3();
-const _tmpOrthoFwd = new THREE.Vector3();
-const _tmpBasis = new THREE.Matrix4();
+function expAlpha(stiffness, dt) {
+  return 1 - Math.exp(-stiffness * dt);
+}
 
 const startHeading = Math.atan2(
   SPA_POINTS[1][0] - SPA_POINTS[0][0],
   SPA_POINTS[1][2] - SPA_POINTS[0][2]
 );
 
-const car = {
-  pos: new THREE.Vector3(-327.0, 21.8, -750.0),
-  prevPos: new THREE.Vector3(-327.0, 21.8, -750.0),
-  lastValidPos: new THREE.Vector3(-327.0, 21.8, -750.0),
-  renderPos: new THREE.Vector3(-327.0, 21.8, -750.0),
-  vel: new THREE.Vector3(0, 0, 0),
-  yaw: startHeading,
-  prevYaw: startHeading,
-  renderYaw: startHeading,
-  yawRate: 0,
-  steerInputSm: 0,
-  steerAngle: 0,
-  slipAngleRad: 0,
-  downforceMult: 1,
-  trackGroundY: 21.8,
-  wheelSpin: 0,
-  rpm: 4200,
-  gear: 1,
-  throttleSm: 0,
-  brakeSm: 0,
-  pitch: 0,       // visual-only chassis pitch (collider NEVER tilts)
-  roll: 0,        // visual-only chassis roll  (collider NEVER tilts)
-  groundNormal: new THREE.Vector3(0, 1, 0),
-  surface: 'asphalt',
-  offTrack: false,
-  slip: 0,
-  ers: 1.0,
-  ersBoostOn: false,
-  xMode: false,
-  brakeHeat: 0,
-  camShake: 0,
-  nearestIdx: 0,
-  longAccel: 0,
-  longG: 0,
-  latG: 0
-};
-
-// Lap & 3-Sector timing
-const lapState = {
-  active: false,
-  time: 0,
-  best: Infinity,
-  last: 0,
-  sector: 0,
-  s1: 0, s2: 0, s3: 0,
-  prevProgress: 0
-};
-
-// Rival AI 2026 F1 Car (cruises smoothly around Spa — gives live traffic to pass/avoid!)
-const rival = {
-  rig: null,
-  s: 0.025,
-  speedMs: 56,
-  pos: new THREE.Vector3(),
-  yaw: 0
-};
-
-function getTrackPointAt(frac) {
-  const N = SPA_POINTS.length;
-  const f = ((frac % 1) + 1) % 1;
-  const idxF = f * N;
-  const i0 = Math.floor(idxF) % N;
-  const i1 = (i0 + 1) % N;
-  const t = idxF - Math.floor(idxF);
-  const p0 = SPA_POINTS[i0], p1 = SPA_POINTS[i1];
+function createDefaultRenderState() {
+  const halfYaw = startHeading * 0.5;
   return {
-    x: p0[0] + (p1[0] - p0[0]) * t,
-    y: p0[1] + (p1[1] - p0[1]) * t,
-    z: p0[2] + (p1[2] - p0[2]) * t,
-    yaw: Math.atan2(p1[0] - p0[0], p1[2] - p0[2])
+    chassisPos: { x: SPA_POINTS[0][0], y: SPA_POINTS[0][1], z: SPA_POINTS[0][2] },
+    chassisQuat: { x: 0, y: Math.sin(halfYaw), z: 0, w: Math.cos(halfYaw) },
+    groundNormal: { x: 0, y: 1, z: 0 },
+    renderYaw: startHeading,
+    wheels: [
+      { id: 'fl', suspLength: 0.28, suspRestLength: 0.28, suspOffsetY: 0, steerRad: 0, spinRad: 0, isInContact: true, surface: 'asphalt' },
+      { id: 'fr', suspLength: 0.28, suspRestLength: 0.28, suspOffsetY: 0, steerRad: 0, spinRad: 0, isInContact: true, surface: 'asphalt' },
+      { id: 'rl', suspLength: 0.28, suspRestLength: 0.28, suspOffsetY: 0, steerRad: 0, spinRad: 0, isInContact: true, surface: 'asphalt' },
+      { id: 'rr', suspLength: 0.28, suspRestLength: 0.28, suspOffsetY: 0, steerRad: 0, spinRad: 0, isInContact: true, surface: 'asphalt' }
+    ],
+    rival: {
+      pos: { x: SPA_POINTS[6][0], y: SPA_POINTS[6][1], z: SPA_POINTS[6][2] },
+      yaw: startHeading,
+      wheelSpin: 0
+    }
   };
 }
 
-function findNearestTrackInfo(x, z) {
-  const N = SPA_POINTS.length;
-  let bestIdx = 0, bestD2 = Infinity;
-  for (let i = 0; i < N; i++) {
-    const dx = SPA_POINTS[i][0] - x, dz = SPA_POINTS[i][2] - z;
-    const d2 = dx * dx + dz * dz;
-    if (d2 < bestD2) { bestD2 = d2; bestIdx = i; }
+function createDefaultTelemetry() {
+  return {
+    speedKmh: 0,
+    speedMs: 0,
+    position: { x: SPA_POINTS[0][0], y: SPA_POINTS[0][1], z: SPA_POINTS[0][2] },
+    velocity: { x: 0, y: 0, z: 0 },
+    yaw: startHeading,
+    yawRate: 0,
+    steerAngleRad: 0,
+    steerAngleDeg: 0,
+    slipAngleRad: 0,
+    slipAngleDeg: 0,
+    longG: 0,
+    latG: 0,
+    downforceMult: 1,
+    gear: 'N',
+    rpm: 4200,
+    throttleSm: 0,
+    brakeSm: 0,
+    ers: 1.0,
+    ersBoostOn: false,
+    xMode: false,
+    surface: 'asphalt',
+    offTrack: false,
+    slip: 0,
+    brakeHeat: 0,
+    camShake: 0,
+    nearestTrackIdx: 0,
+    trackGroundY: SPA_POINTS[0][1],
+    physicsStepCount: 0,
+    lastSubsteps: 0,
+    lastClampedDt: 0,
+    fixedDt: FIXED_DT,
+    lap: { active: false, time: 0, best: Infinity, last: 0, sector: 0, s1: 0, s2: 0, s3: 0 },
+    wheels: createDefaultRenderState().wheels
+  };
+}
+
+let lastRenderState = createDefaultRenderState();
+let lastTelemetry = createDefaultTelemetry();
+
+// Pre-allocated scratch math objects for rendering & camera (zero per-frame GC churn)
+const _camChassisPos = new THREE.Vector3();
+const _camGroundNorm = new THREE.Vector3(0, 1, 0);
+const _camMountQuat = new THREE.Quaternion();
+const _camFwd = new THREE.Vector3();
+const _camHorLeft = new THREE.Vector3();
+const _camHorFwd = new THREE.Vector3();
+const _camTargetPos = new THREE.Vector3();
+const _camTargetLook = new THREE.Vector3();
+
+function applyRigPoseFromState(rig, rs, tel, frameDt = 0, now = 0) {
+  if (!rig || !rs) return;
+  rig.root.position.set(rs.chassisPos.x, rs.chassisPos.y, rs.chassisPos.z);
+  rig.root.quaternion.set(rs.chassisQuat.x, rs.chassisQuat.y, rs.chassisQuat.z, rs.chassisQuat.w);
+  // Zero double-tilting: Rapier3D dynamic chassis body handles physical pitch & roll directly
+  rig.bodyTilt.rotation.set(0, 0, 0);
+
+  // Sync all 4 wheel assemblies (live Rapier suspension travel + front steering + #34 concentric spin)
+  const wheelList = rs.wheels || [];
+  if (rig.wheelDebug && rig.wheelDebug.length) {
+    for (let i = 0; i < rig.wheelDebug.length; i++) {
+      const w = rig.wheelDebug[i];
+      const ws = wheelList.find(item => item.id === w.id) || wheelList[i];
+      if (!ws) continue;
+      const suspY = Number.isFinite(ws.suspOffsetY) ? ws.suspOffsetY : 0;
+      w.steerPivot.position.y = w.hubLocal.y + suspY;
+      w.steerPivot.rotation.y = (w.id === 'fl' || w.id === 'fr') ? (ws.steerRad || 0) : 0;
+      w.spinPivot.rotation.x = ws.spinRad || 0;
+    }
+  } else {
+    const fl = wheelList[0], rl = wheelList[2];
+    const steerRad = fl ? (fl.steerRad || 0) : (tel ? tel.steerAngleRad : 0);
+    const spinRad = rl ? (rl.spinRad || 0) : 0;
+    rig.frontSteerPivots.forEach(p => { p.rotation.y = steerRad; });
+    rig.wheelSpinPivots.forEach(p => { p.rotation.x = spinRad; });
   }
-  // Exact perpendicular distance to the two adjacent centerline spline segments
-  let minSegD2 = bestD2;
-  for (const offset of [-1, 0]) {
-    const a = SPA_POINTS[(bestIdx + offset + N) % N];
-    const b = SPA_POINTS[(bestIdx + offset + 1 + N) % N];
-    const ex = b[0] - a[0], ez = b[2] - a[2];
-    const l2 = ex * ex + ez * ez;
-    const t = l2 > 1e-4 ? Math.max(0, Math.min(1, ((x - a[0]) * ex + (z - a[2]) * ez) / l2)) : 0;
-    const qx = a[0] + t * ex, qz = a[2] + t * ez;
-    const d2 = (x - qx) * (x - qx) + (z - qz) * (z - qz);
-    if (d2 < minSegD2) minSegD2 = d2;
+
+  const steerRad = tel ? tel.steerAngleRad : 0;
+  if (rig.steeringWheelNode) rig.steeringWheelNode.rotation.z = -steerRad * 2.2;
+  if (rig.drsFlapPivot) {
+    const targetDrs = tel && tel.xMode ? -0.44 : 0.0;
+    if (frameDt > 0) {
+      rig.drsFlapPivot.rotation.x += (targetDrs - rig.drsFlapPivot.rotation.x) * expAlpha(12, frameDt);
+    } else {
+      rig.drsFlapPivot.rotation.x = targetDrs;
+    }
   }
-  return { idx: bestIdx, dist: Math.sqrt(minSegD2) };
+  if (rig.headlightGroup) rig.headlightGroup.visible = nightMode;
+
+  if (tel && now > 0) {
+    rig.brakeDiscMats.forEach(m => { m.emissiveIntensity = (tel.brakeHeat || 0) * 2.4; });
+    const blink = (Math.sin(now * 0.022) > 0) ? 1 : 0.25;
+    const ersDeploy = ersBoostOn && tel.throttleSm > 0.5 && tel.ers > 0.02;
+    const rearInt = tel.brakeSm > 0.15 ? 2.6 : (nightMode ? 1.8 : 0.55) * (ersDeploy ? 1.4 : blink);
+    rig.rearLightMats.forEach(m => { m.emissiveIntensity = rearInt; });
+    if (rig.rearPointLight) {
+      rig.rearPointLight.intensity = nightMode ? (tel.brakeSm > 0.15 ? 5.5 : 2.6) : (tel.brakeSm > 0.15 ? 1.6 : 0.2);
+    }
+  }
 }
 
 function resetCarToTrack(toStartGrid = false) {
-  const idx = (toStartGrid && testSpawnMode === 'kemmel')
-    ? 43
-    : (toStartGrid ? 0 : findNearestTrackInfo(car.pos.x, car.pos.z).idx);
-  const p0 = SPA_POINTS[idx];
-  const p1 = SPA_POINTS[(idx + 1) % SPA_POINTS.length];
-  car.pos.set(p0[0], p0[1] + 0.1, p0[2]);
-  if (spaPhysics.ready) {
-    const g = spaPhysics.sampleGround(car.pos.x, car.pos.z, p0[1]);
-    if (g.hit) car.pos.y = g.y;
+  let idx = 0;
+  if (toStartGrid && testSpawnMode === 'kemmel') {
+    idx = 43;
+  } else if (toStartGrid) {
+    idx = 0;
+  } else if (trackColliders && trackColliders.ready) {
+    idx = trackColliders.findNearestTrackInfo(lastRenderState.chassisPos.x, lastRenderState.chassisPos.z).idx;
   }
-  car.trackGroundY = car.pos.y;
-  car.prevPos.copy(car.pos);
-  car.lastValidPos.copy(car.pos);
-  car.renderPos.copy(car.pos);
-  car.yaw = Math.atan2(p1[0] - p0[0], p1[2] - p0[2]);
-  car.prevYaw = car.yaw;
-  car.renderYaw = car.yaw;
-  car.vel.set(0, 0, 0);
-  car.yawRate = 0;
-  car.steerInputSm = 0;
-  car.steerAngle = 0;
-  car.slipAngleRad = 0;
-  car.downforceMult = 1;
-  car.longAccel = 0;
-  car.longG = 0;
-  car.latG = 0;
-  car.pitch = 0;
-  car.roll = 0;
-  car.gear = 1;
-  car.rpm = 4200;
-  car.nearestIdx = idx;
-  car.offTrack = false;
-  car.surface = 'asphalt';
-  physicsAccum = 0;
+  if (vehicleController) {
+    vehicleController.resetToTrack(idx, { resetLap: toStartGrid });
+    lastRenderState = vehicleController.getRenderState(1);
+    lastTelemetry = vehicleController.getTelemetry();
+  }
   lastFrameTime = null;
+  lastSubsteps = 0;
+  applyRigPoseFromState(carRigs[selectedCarKey], lastRenderState, lastTelemetry, 0, 0);
   snapCameraToCurrentMode();
   if (toStartGrid) {
-    lapState.active = false;
-    lapState.time = 0;
-    lapState.sector = 0;
-    lapState.prevProgress = 0;
     showToast(testSpawnMode === 'kemmel' ? 'Spawned on Kemmel Straight' : 'Reset to Spa Start / Finish Grid');
   } else {
     showToast('Repositioned on Circuit');
   }
 }
 
-function syncRigPoseImmediate(rig) {
-  if (!rig) return;
-  rig.root.position.copy(car.renderPos);
-  const up = car.groundNormal;
-  const fwd = new THREE.Vector3(Math.sin(car.renderYaw), 0, Math.cos(car.renderYaw));
-  const left = new THREE.Vector3().crossVectors(up, fwd).normalize();
-  const orthoFwd = new THREE.Vector3().crossVectors(left, up).normalize();
-  const basis = new THREE.Matrix4().makeBasis(left, up, orthoFwd);
-  rig.root.quaternion.setFromRotationMatrix(basis);
-  rig.bodyTilt.rotation.set(car.pitch, 0, car.roll);
-  rig.frontSteerPivots.forEach(p => { p.rotation.y = car.steerAngle; });
-  rig.wheelSpinPivots.forEach(p => { p.rotation.x = car.wheelSpin; });
-  if (rig.steeringWheelNode) rig.steeringWheelNode.rotation.z = -car.steerAngle * 2.2;
-  if (rig.drsFlapPivot) rig.drsFlapPivot.rotation.x = car.xMode ? -0.44 : 0.0;
-  if (rig.headlightGroup) rig.headlightGroup.visible = nightMode;
-}
-
 function setupRivalCar() {
   const otherKey = selectedCarKey === 'amr26' ? 'audi' : 'amr26';
   const r = carRigs[otherKey];
   if (!r) return;
-  if (rival.rig && rival.rig !== r && rival.rig !== carRigs[selectedCarKey]) {
-    rival.rig.root.visible = false;
+  if (rivalRig && rivalRig !== r && rivalRig !== carRigs[selectedCarKey]) {
+    rivalRig.root.visible = false;
   }
-  rival.rig = r;
-  const rp = getTrackPointAt(rival.s);
-  const rg = spaPhysics.ready ? spaPhysics.sampleGround(rp.x, rp.z, rp.y) : { hit: false, y: rp.y };
-  rival.pos.set(rp.x, rg.hit ? rg.y : rp.y, rp.z);
-  rival.yaw = rp.yaw;
-  rival.rig.root.position.copy(rival.pos);
-  rival.rig.root.rotation.set(0, rival.yaw, 0);
-  rival.rig.root.visible = true;
-  if (rival.rig.headlightGroup) rival.rig.headlightGroup.visible = nightMode;
+  rivalRig = r;
+  const rsRival = (trackColliders && trackColliders.ready && typeof trackColliders.getRivalRenderState === 'function')
+    ? trackColliders.getRivalRenderState(1)
+    : lastRenderState.rival;
+  if (rsRival && rsRival.pos) {
+    rivalRig.root.position.set(rsRival.pos.x, rsRival.pos.y, rsRival.pos.z);
+    rivalRig.root.rotation.set(0, rsRival.yaw || 0, 0);
+  }
+  rivalRig.root.visible = true;
+  if (rivalRig.headlightGroup) rivalRig.headlightGroup.visible = nightMode;
 }
 
 function activatePlayerCar(key, resetPos = false) {
@@ -2933,7 +2776,7 @@ function activatePlayerCar(key, resetPos = false) {
   selectedCarKey = key;
   setupRivalCar();
   Object.values(carRigs).forEach(r => {
-    if (r) r.root.visible = (r === carRigs[key] || r === rival.rig);
+    if (r) r.root.visible = (r === carRigs[key] || r === rivalRig);
   });
 
   $('hud-car-name').textContent = CAR_META[key].name;
@@ -2941,643 +2784,132 @@ function activatePlayerCar(key, resetPos = false) {
   $('q-car').textContent = `Car: ${CAR_META[key].short} [V]`;
   document.querySelectorAll('.car-card').forEach(c => c.classList.toggle('selected', c.dataset.car === key));
   if (resetPos) resetCarToTrack(true);
-  syncRigPoseImmediate(carRigs[key]);
+  applyRigPoseFromState(carRigs[key], lastRenderState, lastTelemetry, 0, 0);
   showToast(`Switched to ${CAR_META[key].name}`);
 }
 
-// 8-speed 2026 F1 Automatic Gearbox Ratios (km/h ceiling per gear)
-const GEAR_MAX_KMH = [0, 114, 152, 190, 228, 264, 296, 322, 348];
-
-function expAlpha(stiffness, dt) {
-  return 1 - Math.exp(-stiffness * dt);
-}
-
-// Pure shared 2026 F1 vehicle dynamics integrator (used by BOTH live 120 Hz loop and read-only timestep equivalence tests)
-function stepVehicleDynamics(st, inp, dt, env) {
-  const { rawThr, rawBrk, rawLeft, rawRight, handbrake, ersBoostOn } = inp;
-  const { gripMult = 1.0, extraSurfaceDrag = 0.0, offTrack = false, slopeDot = 0.0 } = env;
-
-  // Frame-rate independent crisp F1 pedal & brake-by-wire response
-  st.throttleSm += (rawThr - st.throttleSm) * expAlpha(15.0, dt);
-  st.brakeSm += (rawBrk - st.brakeSm) * expAlpha(26.0, dt);
-
-  // Explicit car basis vectors in XZ plane (car faces +Z, left is +X, right is -X)
-  const fwdX = Math.sin(st.yaw), fwdZ = Math.cos(st.yaw);
-  const rightX = -Math.cos(st.yaw), rightZ = Math.sin(st.yaw);
-
-  // Separate forward velocity from lateral (sideways) velocity
-  let vFwd = st.vx * fwdX + st.vz * fwdZ;
-  let vRight = st.vx * rightX + st.vz * rightZ;
-  const speed = Math.hypot(vFwd, vRight);
-  const kmh = speed * 3.6;
-
-  // Aerodynamic Downforce (scales with v^2)
-  const downforceMult = 1 + PHYS.aeroDownforceK * speed * speed;
-  st.downforceMult = downforceMult;
-  const vFwdEff = Math.max(Math.abs(vFwd), 2.5);
-  st.slipAngleRad = speed > 0.25 ? Math.atan2(vRight, vFwdEff) : 0;
-
-  // 2026 Active Aero X-Mode (opens rear flap on high-speed straights > 235 km/h; closes under lateral load/braking)
-  st.xMode = kmh > 235 && Math.abs(st.steerAngle) < 0.065 && Math.abs(st.latG) < 1.8 && st.throttleSm > 0.72 && !handbrake && !offTrack;
-
-  // ERS 350 kW Battery Deploy & Braking Harvest
-  const ersDeploy = ersBoostOn && st.throttleSm > 0.5 && st.ers > 0.02;
-  if (ersDeploy) st.ers = Math.max(0, st.ers - dt * 0.11);
-  else if (st.brakeSm > 0.15 && kmh > 40) st.ers = Math.min(1, st.ers + dt * 0.15 * st.brakeSm);
-  else st.ers = Math.min(1, st.ers + dt * 0.018);
-
-  // --- LONGITUDINAL FORCES (Traction/Power-limited powertrain + Engine braking + 4.0-5.0G braking + v^2 aero drag) ---
-  let longAccel = 0;
-
-  if (st.throttleSm > 0.01) {
-    if (vFwd < -0.6) {
-      longAccel += 24.0 * st.throttleSm;
-    } else {
-      const tractCap = PHYS.baseTractionAccel * (0.86 + 1.06 * Math.min(3.0, downforceMult - 1.0));
-      const pBase = PHYS.powerPerKg + (ersDeploy ? PHYS.ersBonusPowerPerKg : 0);
-      const pEff = pBase * (1 - 0.145 * Math.max(0, Math.min(1, (kmh - 285) / 60)));
-      const aEngine = Math.min(tractCap, pEff / Math.max(vFwd, 1.0));
-      longAccel += aEngine * st.throttleSm * (0.58 + 0.42 * gripMult);
-    }
-  }
-
-  let brakingEffort = 0;
-  if (st.brakeSm > 0.01) {
-    if (vFwd > 0.6) {
-      const brakeDecel = 15.6 * (0.68 + 0.50 * downforceMult) * (0.76 + 0.24 * Math.min(1, kmh / 80)) * st.brakeSm * (0.55 + 0.45 * gripMult);
-      longAccel -= brakeDecel;
-      brakingEffort = st.brakeSm;
-    } else if (vFwd > -18) {
-      longAccel -= 9.5 * st.brakeSm;
-    }
-  }
-
-  // Engine braking when off-throttle and off-brake
-  if (st.throttleSm < 0.05 && st.brakeSm < 0.05 && vFwd > 0.5) {
-    longAccel -= (1.15 + 0.022 * Math.abs(vFwd));
-  }
-
-  if (handbrake) {
-    longAccel -= Math.sign(vFwd) * Math.min(Math.abs(vFwd) * 3.8, 14.0);
-    brakingEffort = Math.max(brakingEffort, 0.7);
-  }
-
-  // Quadratic aerodynamic drag + rolling resistance + slope gravity
-  const aeroCd = st.xMode ? PHYS.aeroDragX : PHYS.aeroDragZ;
-  const rolling = 0.012 * Math.abs(vFwd) + (speed > 0.08 ? 0.22 : 0);
-  longAccel += slopeDot * 9.81;
-  longAccel -= Math.sign(vFwd) * (
-    aeroCd * vFwd * vFwd +
-    rolling +
-    extraSurfaceDrag * Math.abs(vFwd)
-  );
-
-  const vFwdBefore = vFwd;
-  vFwd += longAccel * dt;
-  if (Math.abs(vFwd) < 0.06 && rawThr === 0 && rawBrk === 0) vFwd = 0;
-  if (vFwdBefore > 0 && vFwd < 0 && rawThr === 0 && rawBrk === 0) vFwd = 0;
-  st.longAccel = (vFwd - vFwdBefore) / dt;
-  st.longG = st.longAccel / 9.81;
-
-  // --- MONOPOSTO-STYLE SPEED-SENSITIVE F1 STEERING (snappy front-end turn-in, crisp self-centering, stable >280 km/h) ---
-  const steerInput = rawLeft - rawRight; // +1 = left, -1 = right
-  const speedT = Math.max(0, Math.min(1, (kmh - 80) / 240));
-  const curveT = 1 - Math.pow(1 - speedT, 1.80); // agile mid-speed bite (13-15 deg @160-180, 7-8 deg @240-255, ~3.8-4.5 deg @280-340)
-  const maxSteerAngle = PHYS.steerLowRad * (1 - curveT) + PHYS.steerHighRad * curveT;
-  const speedFracSteer = Math.max(0, Math.min(1, (kmh - 60) / 250));
-  if (steerInput !== 0) {
-    const counter = st.steerInputSm !== 0 && Math.sign(steerInput) !== Math.sign(st.steerInputSm);
-    const rampRate = counter ? 12.5 : (8.2 - 1.6 * speedFracSteer);
-    const delta = steerInput - st.steerInputSm;
-    st.steerInputSm += Math.sign(delta) * Math.min(Math.abs(delta), rampRate * dt);
-  } else {
-    st.steerInputSm *= Math.exp(-18.0 * dt);
-    if (Math.abs(st.steerInputSm) < 1e-4) st.steerInputSm = 0;
-  }
-  const absU = Math.abs(st.steerInputSm);
-  // Crisp near-linear Monoposto curve (zero boaty deadzone, slight micro-tap smoothness)
-  const curvedU = Math.sign(st.steerInputSm) * (0.85 * absU + 0.15 * absU * absU);
-  const targetSteer = curvedU * maxSteerAngle;
-  const followStiff = steerInput === 0 ? 22.0 : 20.0;
-  st.steerAngle += (targetSteer - st.steerAngle) * expAlpha(followStiff, dt);
-  if (steerInput === 0 && Math.abs(st.steerAngle) < 1e-4) st.steerAngle = 0;
-
-  // --- COUPLED 2-DOF MONOPOSTO LATERAL DYNAMICS (CRISP FRONT BITE + PLANTED REAR GRIP) ---
-  const a = PHYS.axleA;
-  const b = PHYS.axleB;
-  const maxLatAccel = PHYS.muLatBase * 9.81 * gripMult * downforceMult;
-  const maxYawRate = Math.min(2.65, maxLatAccel / Math.max(speed, 5.0));
-  const throttleSlipPenalty = (kmh > 15 && kmh < 140 && st.throttleSm > 0.78 && Math.abs(st.steerAngle) > 0.09)
-    ? 0.14 * st.throttleSm
-    : 0;
-
-  let latGNow = 0;
-  const slipAbs = Math.abs(st.slipAngleRad);
-  if (vFwd >= -0.5) {
-    const lowSpeedScale = Math.min(1, speed / 1.5);
-    if (lowSpeedScale > 0.01) {
-      const alphaF = st.steerAngle - Math.atan2(a * st.yawRate - vRight, vFwdEff);
-      const alphaR = Math.atan2(vRight + b * st.yawRate, vFwdEff);
-      const alphaPeakF = 0.068;
-      const alphaPeakR = 0.082;
-      const rearGripScale = handbrake ? 0.48 : (1.0 - throttleSlipPenalty);
-      const latAccF = 0.485 * maxLatAccel * Math.tanh(alphaF / alphaPeakF) * lowSpeedScale;
-      const latAccR = 0.515 * maxLatAccel * rearGripScale * Math.tanh(alphaR / alphaPeakR) * lowSpeedScale;
-
-      const progYawDamp = 1.65 + 3.2 * Math.max(0, slipAbs - 0.14);
-      const yawAccel = (a * latAccF - b * latAccR) / (a * b * 0.62) - progYawDamp * st.yawRate;
-      st.yawRate = Math.max(-maxYawRate, Math.min(maxYawRate, st.yawRate + yawAccel * dt));
-      st.yaw += st.yawRate * dt;
-
-      vRight += (vFwd * st.yawRate - (latAccF + latAccR)) * dt;
-      const progLatDamp = (speed < 5.0 ? 2.8 : (1.15 + 3.8 * Math.max(0, slipAbs - 0.12))) * gripMult;
-      vRight *= Math.exp(-progLatDamp * dt);
-      if (Math.abs(vRight) < 0.004 && Math.abs(st.yawRate) < 1e-3) vRight = 0;
-      latGNow = (latAccF + latAccR) / 9.81;
-
-      // Induced cornering tire scrub drag during high-G cornering
-      if (vFwd > 15) {
-        const cornerDrag = Math.abs(latAccF + latAccR) * (Math.abs(st.steerAngle) * 1.15 + slipAbs * 0.85);
-        const vBeforeCornerDrag = vFwd;
-        vFwd = Math.max(0, vFwd - cornerDrag * dt);
-        st.longAccel += (vFwd - vBeforeCornerDrag) / dt;
-        st.longG = st.longAccel / 9.81;
-      }
-    } else {
-      st.yawRate *= Math.exp(-18.0 * dt);
-      vRight *= Math.exp(-12.0 * dt);
-      if (Math.abs(vRight) < 0.004) vRight = 0;
-      latGNow = 0;
-    }
-  } else {
-    // Kinematic reverse steering so slip angles never invert when backing up
-    const desiredYawRate = (vFwd / PHYS.wheelbase) * Math.tan(st.steerAngle);
-    const clampedYaw = Math.max(-maxYawRate, Math.min(maxYawRate, desiredYawRate));
-    st.yawRate += (clampedYaw - st.yawRate) * expAlpha(14.0, dt);
-    st.yaw += st.yawRate * dt;
-    vRight *= Math.exp(-8.0 * gripMult * dt);
-    if (Math.abs(vRight) < 0.005) vRight = 0;
-    latGNow = (vFwd * st.yawRate) / 9.81;
-  }
-
-  // Recompose world horizontal velocity from updated forward & right basis
-  const nFwdX = Math.sin(st.yaw), nFwdZ = Math.cos(st.yaw);
-  const nRightX = -Math.cos(st.yaw), nRightZ = Math.sin(st.yaw);
-  st.vx = nFwdX * vFwd + nRightX * vRight;
-  st.vz = nFwdZ * vFwd + nRightZ * vRight;
-  st.x += st.vx * dt;
-  st.z += st.vz * dt;
-  st.latG = latGNow;
-  const postSpeed = Math.hypot(vFwd, vRight);
-  st.slipAngleRad = postSpeed > 0.25 ? Math.atan2(vRight, Math.max(Math.abs(vFwd), 2.5)) : 0;
-
-  return { vFwd, vRight, speed: postSpeed, brakingEffort, throttleSlipPenalty, nFwdX, nFwdZ, nRightX, nRightZ };
-}
-
-const _dynState = {
-  x: 0, z: 0, vx: 0, vz: 0, yaw: 0, yawRate: 0, steerInputSm: 0, steerAngle: 0,
-  throttleSm: 0, brakeSm: 0, ers: 1, xMode: false, downforceMult: 1,
-  slipAngleRad: 0, longAccel: 0, longG: 0, latG: 0
-};
-const _dynInput = { rawThr: 0, rawBrk: 0, rawLeft: 0, rawRight: 0, handbrake: false, ersBoostOn: false };
-const _dynEnv = { gripMult: 1, extraSurfaceDrag: 0, offTrack: false, slopeDot: 0 };
-
-function stepPhysicsFixed(dt) {
-  car.prevPos.copy(car.pos);
-  car.prevYaw = car.yaw;
-
-  const rawThr = (keys['KeyW'] || keys['ArrowUp']) ? 1 : 0;
-  const rawBrk = (keys['KeyS'] || keys['ArrowDown']) ? 1 : 0;
-  const rawLeft = (keys['KeyA'] || keys['ArrowLeft']) ? 1 : 0;
-  const rawRight = (keys['KeyD'] || keys['ArrowRight']) ? 1 : 0;
-  const handbrake = !!keys['Space'];
-
-  // Explicit car basis vectors in XZ plane (car faces +Z, left is +X, right is -X)
-  const fwdX = Math.sin(car.yaw), fwdZ = Math.cos(car.yaw);
-  const rightX = -Math.cos(car.yaw), rightZ = Math.sin(car.yaw);
-
-  // Dual Off-Track Detection: real spa.glb wheel surfaces + track spline width check
-  const trackInfo = findNearestTrackInfo(car.pos.x, car.pos.z);
-  car.nearestIdx = trackInfo.idx;
-  let leftSurf = car.surface, rightSurf = car.surface;
-  if (spaPhysics.ready) {
-    const gL = spaPhysics.sampleGround(car.pos.x - rightX * PHYS.halfTrack, car.pos.z - rightZ * PHYS.halfTrack, car.pos.y);
-    const gR = spaPhysics.sampleGround(car.pos.x + rightX * PHYS.halfTrack, car.pos.z + rightZ * PHYS.halfTrack, car.pos.y);
-    if (gL.hit) leftSurf = gL.surface;
-    if (gR.hit) rightSurf = gR.surface;
-  }
-  const wheelsOffAsphalt =
-    leftSurf === 'grass' || leftSurf === 'gravel' ||
-    rightSurf === 'grass' || rightSurf === 'gravel' ||
-    (car.surface !== 'asphalt' && car.surface !== 'kerb') ||
-    (trackInfo.dist > PHYS.trackSplineHalfW && car.surface !== 'asphalt');
-  car.offTrack = wheelsOffAsphalt;
-
-  // Surface grip & off-track drag penalty
-  let gripMult = 1.0;
-  let extraSurfaceDrag = 0.0;
-  if (car.surface === 'gravel' || leftSurf === 'gravel' || rightSurf === 'gravel') {
-    gripMult = 0.40; extraSurfaceDrag = 0.32;
-  } else if (car.offTrack || car.surface === 'grass') {
-    gripMult = 0.54; extraSurfaceDrag = 0.20;
-  } else if (car.surface === 'kerb' || leftSurf === 'kerb' || rightSurf === 'kerb') {
-    gripMult = 0.90; extraSurfaceDrag = 0.01;
-  }
-
-  _dynState.x = car.pos.x; _dynState.z = car.pos.z;
-  _dynState.vx = car.vel.x; _dynState.vz = car.vel.z;
-  _dynState.yaw = car.yaw; _dynState.yawRate = car.yawRate;
-  _dynState.steerInputSm = car.steerInputSm;
-  _dynState.steerAngle = car.steerAngle;
-  _dynState.throttleSm = car.throttleSm; _dynState.brakeSm = car.brakeSm;
-  _dynState.ers = car.ers; _dynState.xMode = car.xMode;
-  _dynState.downforceMult = car.downforceMult; _dynState.slipAngleRad = car.slipAngleRad;
-  _dynState.longAccel = car.longAccel; _dynState.longG = car.longG; _dynState.latG = car.latG;
-
-  _dynInput.rawThr = rawThr; _dynInput.rawBrk = rawBrk;
-  _dynInput.rawLeft = rawLeft; _dynInput.rawRight = rawRight;
-  _dynInput.handbrake = handbrake; _dynInput.ersBoostOn = car.ersBoostOn;
-
-  _dynEnv.gripMult = gripMult;
-  _dynEnv.extraSurfaceDrag = extraSurfaceDrag;
-  _dynEnv.offTrack = car.offTrack;
-  _dynEnv.slopeDot = car.groundNormal.x * fwdX + car.groundNormal.z * fwdZ;
-
-  const dyn = stepVehicleDynamics(_dynState, _dynInput, dt, _dynEnv);
-
-  car.pos.x = _dynState.x; car.pos.z = _dynState.z;
-  car.vel.x = _dynState.vx; car.vel.z = _dynState.vz;
-  car.yaw = _dynState.yaw; car.yawRate = _dynState.yawRate;
-  car.steerInputSm = _dynState.steerInputSm;
-  car.steerAngle = _dynState.steerAngle;
-  car.throttleSm = _dynState.throttleSm; car.brakeSm = _dynState.brakeSm;
-  car.ers = _dynState.ers; car.xMode = _dynState.xMode;
-  car.downforceMult = _dynState.downforceMult; car.slipAngleRad = _dynState.slipAngleRad;
-  car.longAccel = _dynState.longAccel; car.longG = _dynState.longG;
-  let latGNow = _dynState.latG;
-  const { vFwd, vRight, speed, brakingEffort, throttleSlipPenalty, nFwdX, nFwdZ, nRightX, nRightZ } = dyn;
-
-  while (car.yaw > Math.PI) { car.yaw -= Math.PI * 2; car.prevYaw -= Math.PI * 2; }
-  while (car.yaw < -Math.PI) { car.yaw += Math.PI * 2; car.prevYaw += Math.PI * 2; }
-
-  // 1. Impenetrable swept + multi-iteration Armco/fence/concrete barrier containment BEFORE ground sampling
-  if (spaPhysics.ready) {
-    const wallHit = spaPhysics.resolveSweptWallCollision(
-      car.prevPos.x, car.prevPos.z, car.pos.x, car.pos.z, car.pos.y, 1.38
-    );
-    if (wallHit.hit) {
-      car.pos.x = wallHit.x;
-      car.pos.z = wallHit.z;
-      const vn = car.vel.x * wallHit.nx + car.vel.z * wallHit.nz;
-      if (vn < 0) {
-        const impact = -vn;
-        const totalSpd = Math.hypot(car.vel.x, car.vel.z) || 1;
-        const headOnRatio = Math.min(1, impact / totalSpd);
-        const restitution = Math.min(0.10, impact * 0.004);
-        car.vel.x -= (1.0 + restitution) * vn * wallHit.nx;
-        car.vel.z -= (1.0 + restitution) * vn * wallHit.nz;
-        // Shallow glancing scrape slides cleanly along Armco; heavy head-on hit scrubs proportionally
-        const scrub = Math.max(0.50, 1.0 - impact * 0.009 - headOnRatio * 0.24);
-        car.vel.x *= scrub;
-        car.vel.z *= scrub;
-        car.yawRate *= (0.48 - 0.24 * headOnRatio);
-        if (impact > 4.2) {
-          car.camShake = Math.min(1, car.camShake + impact * 0.022);
-          audio.triggerImpact(Math.min(1, impact / 35));
-        }
-      }
-    }
-
-    // 2. Sample real 3D Spa terrain height & 3-point averaged surface normal across wheelbase
-    const gC = spaPhysics.sampleGround(car.pos.x, car.pos.z, car.pos.y);
-    const gF = spaPhysics.sampleGround(car.pos.x + nFwdX * 1.8, car.pos.z + nFwdZ * 1.8, car.pos.y);
-    const gR = spaPhysics.sampleGround(car.pos.x - nFwdX * 1.8, car.pos.z - nFwdZ * 1.8, car.pos.y);
-    const localTrackPt = SPA_POINTS[trackInfo.idx];
-    const localTrackY = localTrackPt[1];
-
-    if (gC.hit && gC.y >= localTrackY - 5.5) {
-      const targetY = (gF.hit && gR.hit) ? (gC.y * 0.5 + (gF.y + gR.y) * 0.25) : gC.y;
-      car.pos.y += (targetY - car.pos.y) * expAlpha(22, dt);
-      car.trackGroundY = gC.y;
-      car.surface = gC.surface;
-      if (gC.y >= localTrackY - 4.5) car.lastValidPos.copy(car.pos);
-      if (gF.hit && gR.hit) {
-        _tmpGroundNorm.set(
-          gC.nx * 0.4 + gF.nx * 0.3 + gR.nx * 0.3,
-          gC.ny * 0.4 + gF.ny * 0.3 + gR.ny * 0.3,
-          gC.nz * 0.4 + gF.nz * 0.3 + gR.nz * 0.3
-        ).normalize();
-      } else {
-        _tmpGroundNorm.set(gC.nx, gC.ny, gC.nz);
-      }
-      car.groundNormal.lerp(_tmpGroundNorm, expAlpha(10, dt)).normalize();
-    } else {
-      // 3. Hard Map-Edge / No-Ground Failsafe: never allow falling out of the map!
-      let inX = localTrackPt[0] - car.lastValidPos.x;
-      let inZ = localTrackPt[2] - car.lastValidPos.z;
-      const inLen = Math.hypot(inX, inZ) || 1;
-      inX /= inLen; inZ /= inLen;
-      car.pos.x = car.lastValidPos.x + inX * 0.25;
-      car.pos.z = car.lastValidPos.z + inZ * 0.25;
-      car.pos.y = Math.max(car.lastValidPos.y, localTrackY - 2.0);
-      car.trackGroundY = car.pos.y;
-      const vn = car.vel.x * inX + car.vel.z * inZ;
-      if (vn < 0) {
-        car.vel.x -= 1.08 * vn * inX;
-        car.vel.z -= 1.08 * vn * inZ;
-      }
-      car.vel.x *= 0.78;
-      car.vel.z *= 0.78;
-      car.yawRate *= 0.40;
-      car.surface = 'grass';
-      car.offTrack = true;
-      car.groundNormal.lerp(_tmpWorldUp, expAlpha(10, dt)).normalize();
-    }
-  }
-
-  // Clamp velocity & angular velocity + finite guard against physics explosions
-  const postSpeed = Math.hypot(car.vel.x, car.vel.z);
-  if (postSpeed > 115) {
-    const sClamp = 115 / postSpeed;
-    car.vel.x *= sClamp;
-    car.vel.z *= sClamp;
-  }
-  car.yawRate = Math.max(-2.65, Math.min(2.65, car.yawRate));
-  if (
-    !Number.isFinite(car.pos.x) || !Number.isFinite(car.pos.y) || !Number.isFinite(car.pos.z) ||
-    !Number.isFinite(car.vel.x) || !Number.isFinite(car.vel.z) ||
-    !Number.isFinite(car.yaw) || !Number.isFinite(car.yawRate)
-  ) {
-    car.pos.copy(car.prevPos);
-    car.vel.set(0, 0, 0);
-    car.yaw = Number.isFinite(car.prevYaw) ? car.prevYaw : startHeading;
-    car.yawRate = 0;
-    car.steerInputSm = 0;
-    car.steerAngle = 0;
-    car.slipAngleRad = 0;
-    car.longAccel = 0;
-    car.longG = 0;
-    latGNow = 0;
-  }
-
-  // Update Rival AI 2026 F1 Car & glancing traffic collision
-  if (rival.rig) {
-    rival.s = (rival.s + (rival.speedMs / SPA_LENGTH) * dt) % 1;
-    const rp = getTrackPointAt(rival.s);
-    const rg = spaPhysics.ready ? spaPhysics.sampleGround(rp.x, rp.z, rp.y) : { hit: false, y: rp.y };
-    rival.pos.set(rp.x, rg.hit ? rg.y : rp.y, rp.z);
-    rival.yaw = rp.yaw;
-    rival.rig.root.position.copy(rival.pos);
-    rival.rig.root.rotation.set(0, rival.yaw, 0);
-    rival.rig.wheelSpinPivots.forEach(w => { w.rotation.x += (rival.speedMs / 0.35) * dt; });
-
-    const dx = car.pos.x - rival.pos.x, dz = car.pos.z - rival.pos.z;
-    const dist = Math.hypot(dx, dz);
-    if (dist < 2.65 && dist > 0.01) {
-      const nx = dx / dist, nz = dz / dist;
-      car.pos.x += nx * (2.65 - dist) * 0.9;
-      car.pos.z += nz * (2.65 - dist) * 0.9;
-      const rvx = car.vel.x - Math.sin(rival.yaw) * rival.speedMs;
-      const rvz = car.vel.z - Math.cos(rival.yaw) * rival.speedMs;
-      const vn = rvx * nx + rvz * nz;
-      if (vn < 0) {
-        car.vel.x -= 1.12 * vn * nx;
-        car.vel.z -= 1.12 * vn * nz;
-        car.vel.x *= 0.86;
-        car.vel.z *= 0.86;
-        car.yawRate *= 0.55;
-        car.camShake = Math.min(1, car.camShake + Math.abs(vn) * 0.022);
-        audio.triggerImpact(Math.min(1, Math.abs(vn) / 28));
-      }
-    }
-  }
-
-  // Visual-only chassis weight transfer: backward squat on accel, nose-dive on braking, outward roll in corners
-  car.latG = latGNow;
-  const targetPitch = brakingEffort * 0.046 - Math.max(0, car.longAccel) * 0.0017;
-  const targetRoll = Math.max(-0.072, Math.min(0.072, car.latG * 0.020));
-  car.pitch += (targetPitch - car.pitch) * expAlpha(12.0, dt);
-  car.roll += (targetRoll - car.roll) * expAlpha(11.0, dt);
-
-  // Automatic 8-Speed F1 Transmission & RPM simulation (4,200 -> 12,800 RPM)
-  const spdKmh = Math.abs(vFwd) * 3.6;
-  if (vFwd < -0.6) {
-    car.gear = 'R';
-    car.rpm = 4200 + Math.min(5500, spdKmh * 110);
-  } else if (spdKmh < 2.5 && rawThr === 0) {
-    car.gear = 'N';
-    car.rpm += (4200 - car.rpm) * expAlpha(9, dt);
-  } else {
-    if (typeof car.gear !== 'number') car.gear = 1;
-    while (car.gear < 8 && spdKmh > GEAR_MAX_KMH[car.gear] * 0.94) car.gear++;
-    while (car.gear > 1 && spdKmh < GEAR_MAX_KMH[car.gear - 1] * 0.72) car.gear--;
-    const gMin = car.gear === 1 ? 0 : GEAR_MAX_KMH[car.gear - 1] * 0.68;
-    const gMax = GEAR_MAX_KMH[car.gear];
-    const gFrac = Math.max(0, Math.min(1.04, (spdKmh - gMin) / (gMax - gMin)));
-    const targetRpm = 4500 + gFrac * 8100 + (car.gear === 1 ? car.throttleSm * 1400 : 0);
-    car.rpm += (targetRpm - car.rpm) * expAlpha(16, dt);
-  }
-
-  // Slip calculation (tire screech + drift smoke on handbrake / slow-corner exit oversteer)
-  const slipRatio = Math.max(Math.abs(car.slipAngleRad) / 0.18, Math.abs(vRight) / Math.max(4.5, speed * 0.30));
-  car.slip = Math.min(1.2, slipRatio + (handbrake && spdKmh > 25 ? 0.50 : 0) + throttleSlipPenalty * 1.4);
-  if (car.slip > 0.52 && spdKmh > 26 && Math.random() < 0.35) {
-    const rlx = car.pos.x - nFwdX * 1.9 - nRightX * 0.75;
-    const rlz = car.pos.z - nFwdZ * 1.9 - nRightZ * 0.75;
-    const rrx = car.pos.x - nFwdX * 1.9 + nRightX * 0.75;
-    const rrz = car.pos.z - nFwdZ * 1.9 + nRightZ * 0.75;
-    spawnSmoke(rlx, car.pos.y + 0.16, rlz, car.vel.x, car.vel.z);
-    spawnSmoke(rrx, car.pos.y + 0.16, rrz, car.vel.x, car.vel.z);
-  }
-
-  // Brake thermal glow, wheel rotation & smooth impact shake decay
-  car.brakeHeat += ((brakingEffort * Math.min(1, spdKmh / 140)) - car.brakeHeat) * expAlpha(brakingEffort > 0.1 ? 3.8 : 1.3, dt);
-  car.wheelSpin += (vFwd / 0.35) * dt;
-  car.camShake *= Math.exp(-8.0 * dt);
-  if (car.camShake < 1e-4) car.camShake = 0;
-
-  // Track Progress & Lap / 3-Sector Timing
-  const prog = trackInfo.idx / SPA_POINTS.length;
-  if (lapState.active) lapState.time += dt;
-  if (lapState.prevProgress > 0.90 && prog < 0.10) {
-    if (lapState.active && lapState.time > 40) {
-      lapState.s3 = lapState.time - lapState.s1 - lapState.s2;
-      lapState.last = lapState.time;
-      if (lapState.time < lapState.best) {
-        lapState.best = lapState.time;
-        showToast(`NEW BEST LAP: ${fmtLap(lapState.best)}`, 3200);
-      } else {
-        showToast(`LAP COMPLETE: ${fmtLap(lapState.last)}`, 2600);
-      }
-    }
-    lapState.active = true;
-    lapState.time = 0;
-    lapState.sector = 1;
-    lapState.s1 = lapState.s2 = lapState.s3 = 0;
-  } else if (!lapState.active && spdKmh > 15 && prog > 0.008 && prog < 0.15) {
-    lapState.active = true;
-    lapState.sector = 1;
-  }
-  if (lapState.active) {
-    if (lapState.sector === 1 && prog >= 0.33 && prog < 0.66) { lapState.s1 = lapState.time; lapState.sector = 2; }
-    else if (lapState.sector === 2 && prog >= 0.66) { lapState.s2 = lapState.time - lapState.s1; lapState.sector = 3; }
-  }
-  lapState.prevProgress = prog;
-}
-
-function syncCarVisuals(frameDt, alpha, now) {
-  // Smooth fixed-timestep interpolation between prev and current physics state
-  car.renderPos.lerpVectors(car.prevPos, car.pos, alpha);
-  let dYaw = car.yaw - car.prevYaw;
-  while (dYaw > Math.PI) dYaw -= Math.PI * 2;
-  while (dYaw < -Math.PI) dYaw += Math.PI * 2;
-  car.renderYaw = car.prevYaw + dYaw * alpha;
-
+function syncCarVisuals(frameDt, rs, tel, now) {
   const rig = carRigs[selectedCarKey];
-  const spdKmh = Math.hypot(car.vel.x, car.vel.z) * 3.6;
-  const vFwd = car.vel.x * Math.sin(car.renderYaw) + car.vel.z * Math.cos(car.renderYaw);
-
   if (rig) {
-    rig.root.position.copy(car.renderPos);
-    const up = car.groundNormal;
-    _tmpFwd.set(Math.sin(car.renderYaw), 0, Math.cos(car.renderYaw));
-    _tmpLeft.crossVectors(up, _tmpFwd).normalize();
-    _tmpOrthoFwd.crossVectors(_tmpLeft, up).normalize();
-    _tmpBasis.makeBasis(_tmpLeft, up, _tmpOrthoFwd);
-    rig.root.quaternion.setFromRotationMatrix(_tmpBasis);
+    applyRigPoseFromState(rig, rs, tel, frameDt, now);
+  }
 
-    // Visual-only chassis pitch & roll + kerb micro-buzz (collider is NEVER tilted)
-    const kerbBuzz = car.surface === 'kerb' && spdKmh > 25 ? Math.sin(now * 0.09) * 0.005 : 0;
-    rig.bodyTilt.rotation.set(car.pitch + kerbBuzz, 0, car.roll);
+  // Sync Rival AI 2026 F1 Car from Rapier kinematic rival body
+  if (rivalRig && rs && rs.rival && rs.rival.pos) {
+    rivalRig.root.position.set(rs.rival.pos.x, rs.rival.pos.y, rs.rival.pos.z);
+    rivalRig.root.rotation.set(0, rs.rival.yaw || 0, 0);
+    const rSpin = rs.rival.wheelSpin || 0;
+    rivalRig.wheelSpinPivots.forEach(w => { w.rotation.x = rSpin; });
+  }
 
-    // Animate AMR26 real wheels, steering wheel, and Active Aero DRS flap
-    rig.frontSteerPivots.forEach(p => { p.rotation.y = car.steerAngle; });
-    rig.wheelSpinPivots.forEach(p => { p.rotation.x = car.wheelSpin; });
-    if (rig.steeringWheelNode) rig.steeringWheelNode.rotation.z = -car.steerAngle * 2.2;
-    if (rig.drsFlapPivot) {
-      const targetDrs = car.xMode ? -0.44 : 0.0;
-      rig.drsFlapPivot.rotation.x += (targetDrs - rig.drsFlapPivot.rotation.x) * expAlpha(12, frameDt);
-    }
-
-    // Dynamic brake thermal glow & rear rain/ERS light
-    rig.brakeDiscMats.forEach(m => { m.emissiveIntensity = car.brakeHeat * 2.4; });
-    const blink = (Math.sin(now * 0.022) > 0) ? 1 : 0.25;
-    const ersDeploy = car.ersBoostOn && car.throttleSm > 0.5 && car.ers > 0.02;
-    const rearInt = car.brakeSm > 0.15 ? 2.6 : (nightMode ? 1.8 : 0.55) * (ersDeploy ? 1.4 : blink);
-    rig.rearLightMats.forEach(m => { m.emissiveIntensity = rearInt; });
-    if (rig.rearPointLight) {
-      rig.rearPointLight.intensity = nightMode ? (car.brakeSm > 0.15 ? 5.5 : 2.6) : (car.brakeSm > 0.15 ? 1.6 : 0.2);
-    }
+  // Tire smoke particles on heavy slip / handbrake
+  if (tel && rs && tel.slip > 0.52 && tel.speedKmh > 26 && Math.random() < 0.35) {
+    const yaw = rs.renderYaw || tel.yaw || 0;
+    const nFwdX = Math.sin(yaw), nFwdZ = Math.cos(yaw);
+    const nRightX = -Math.cos(yaw), nRightZ = Math.sin(yaw);
+    const px = rs.chassisPos.x, py = rs.chassisPos.y, pz = rs.chassisPos.z;
+    const vx = tel.velocity ? tel.velocity.x : 0;
+    const vz = tel.velocity ? tel.velocity.z : 0;
+    spawnSmoke(px - nFwdX * 1.9 - nRightX * 0.75, py + 0.16, pz - nFwdZ * 1.9 - nRightZ * 0.75, vx, vz);
+    spawnSmoke(px - nFwdX * 1.9 + nRightX * 0.75, py + 0.16, pz - nFwdZ * 1.9 + nRightZ * 0.75, vx, vz);
   }
 
   // Update 2026 F1 WebAudio Engine once per render frame
-  const ersActive = car.ersBoostOn && car.throttleSm > 0.5 && car.ers > 0.02;
+  const vFwd = tel && tel.velocity
+    ? tel.velocity.x * Math.sin(rs.renderYaw) + tel.velocity.z * Math.cos(rs.renderYaw)
+    : 0;
+  const ersActive = ersBoostOn && tel.throttleSm > 0.5 && tel.ers > 0.02;
   audio.update(frameDt, {
-    rpm: car.rpm, throttle: car.throttleSm, brake: car.brakeSm,
-    speedMs: vFwd, gear: car.gear, slip: car.slip,
-    surface: car.offTrack ? (car.surface === 'gravel' ? 'gravel' : 'grass') : car.surface,
+    rpm: tel.rpm, throttle: tel.throttleSm, brake: tel.brakeSm,
+    speedMs: vFwd, gear: tel.gear, slip: tel.slip,
+    surface: tel.offTrack ? (tel.surface === 'gravel' ? 'gravel' : 'grass') : tel.surface,
     voicing: CAR_META[selectedCarKey].puVoicing,
     ersActive, paused
   });
 }
 
 /* ============================================================================
-   11. WORLD-SPACE CAMERA SYSTEM (EXPONENTIAL DAMPING — CHASE, T-CAM, COCKPIT)
-   Never parented to car mesh! Zero-lag onboard mount + horizon stabilization
+   11. FIXED CHASSIS-MOUNTED CAMERA SYSTEM (REAR, T-CAM, COCKPIT, NOSE)
+   Never parented to car mesh! Zero-lag chassis mount + horizon stabilization
    ============================================================================ */
 const camState = {
   pos: new THREE.Vector3(-318, 25, -738),
   look: new THREE.Vector3(-330, 22, -756),
   smoothUp: new THREE.Vector3(0, 1, 0),
   lookSteer: 0,
-  heading: startHeading,
   fov: 60,
   groundY: 21.8
 };
 
 function computeDesiredCamera(mode) {
-  const kmh = Math.hypot(car.vel.x, car.vel.z) * 3.6;
-  const speedFrac = Math.min(1, kmh / 340);
-  const fwd = new THREE.Vector3(Math.sin(car.renderYaw), 0, Math.cos(car.renderYaw));
+  const rs = lastRenderState;
 
-  // Level chassis basis (exact mount alignment with rig.root, excludes bodyTilt pitch/roll)
-  const mountUp = car.groundNormal;
-  const mountLeft = new THREE.Vector3().crossVectors(mountUp, fwd).normalize();
-  const mountFwd = new THREE.Vector3().crossVectors(mountLeft, mountUp).normalize();
-  const mountQuat = new THREE.Quaternion().setFromRotationMatrix(
-    new THREE.Matrix4().makeBasis(mountLeft, mountUp, mountFwd)
-  );
+  _camChassisPos.set(rs.chassisPos.x, rs.chassisPos.y, rs.chassisPos.z);
+  _camMountQuat.set(rs.chassisQuat.x, rs.chassisQuat.y, rs.chassisQuat.z, rs.chassisQuat.w);
+  _camFwd.set(Math.sin(rs.renderYaw), 0, Math.cos(rs.renderYaw));
 
   // Horizon-stabilized basis (heavily filtered track slope prevents polygon-facet horizon bounce)
   const horUp = camState.smoothUp;
-  const horLeft = new THREE.Vector3().crossVectors(horUp, fwd).normalize();
-  const horFwd = new THREE.Vector3().crossVectors(horLeft, horUp).normalize();
+  _camHorLeft.crossVectors(horUp, _camFwd).normalize();
+  _camHorFwd.crossVectors(_camHorLeft, horUp).normalize();
 
   const meta = CAR_META[selectedCarKey];
-  const targetPos = new THREE.Vector3();
-  const targetLook = new THREE.Vector3();
-
   if (mode === 0) {
-    // CHASE CAM: behind & slightly above car using smoothly damped world heading, looking AHEAD along velocity vector
-    const cfX = Math.sin(camState.heading), cfZ = Math.cos(camState.heading);
-    const dist = 6.25 + speedFrac * 1.35;
-    const height = 2.28 + speedFrac * 0.24;
-    targetPos.set(
-      car.renderPos.x - cfX * dist,
-      car.renderPos.y + height,
-      car.renderPos.z - cfZ * dist
-    );
-    // Forward-gated velocity-vector look-ahead (falls back cleanly to heading when reversing/spinning)
-    const vFwd = car.vel.x * horFwd.x + car.vel.z * horFwd.z;
-    const horizSpeed = Math.hypot(car.vel.x, car.vel.z);
-    let aimDir = horFwd;
-    if (vFwd > 3.0 && horizSpeed > 3.0) {
-      const velDir = new THREE.Vector3(car.vel.x / horizSpeed, 0, car.vel.z / horizSpeed);
-      if (velDir.dot(horFwd) > 0.1) {
-        const velBlend = Math.max(0, Math.min(0.55, (kmh - 12) / 55));
-        aimDir = horFwd.clone().lerp(velDir, velBlend).normalize();
-      }
-    }
-    const lookAhead = 11.5 + speedFrac * 6.5;
-    targetLook.set(
-      car.renderPos.x + aimDir.x * lookAhead,
-      car.renderPos.y + 1.12 + horFwd.y * lookAhead * 0.35,
-      car.renderPos.z + aimDir.z * lookAhead
-    );
+    // FIXED REAR CAMERA: rigidly mounted behind & ~20.4° above the rear wing in the chassis frame
+    // Zero positional lag on open track; horizon-stabilized forward aim over rear wing & nose
+    _camTargetPos.copy(meta.rearPos).applyQuaternion(_camMountQuat).add(_camChassisPos);
+    const sideBias = camState.lookSteer * 0.65;
+    _camTargetLook.copy(_camTargetPos)
+      .addScaledVector(_camHorFwd, 28.0)
+      .addScaledVector(_camHorLeft, sideBias);
+    _camTargetLook.y -= 2.45;
   } else {
-    // ONBOARD CAMS (T-Cam 1, Cockpit 2, Nose 3): exact zero-lag world-space mount on level chassis (NEVER parented to bodyTilt!)
-    // Eliminates longitudinal speed-lag clipping into headrest/airbox/halo while horizon-stabilizing pitch/aim smoothly
+    // ONBOARD CAMS (T-Cam 1, Cockpit 2, Nose 3): exact zero-lag world-space mount locked to Rapier chassis pose
     const localEye = mode === 1 ? meta.tcamPos : mode === 2 ? meta.cockpitPos : meta.nosePos;
-    targetPos.copy(localEye).applyQuaternion(mountQuat).add(car.renderPos);
+    _camTargetPos.copy(localEye).applyQuaternion(_camMountQuat).add(_camChassisPos);
     const sideBias = camState.lookSteer * (mode === 1 ? 0.55 : mode === 2 ? 0.35 : 0.20);
     const pitchDrop = mode === 1 ? 0.55 : mode === 2 ? 0.06 : 0.08;
-    targetLook.copy(targetPos)
-      .addScaledVector(horFwd, 28.0)
-      .addScaledVector(horLeft, sideBias);
-    targetLook.y -= pitchDrop;
+    _camTargetLook.copy(_camTargetPos)
+      .addScaledVector(_camHorFwd, 28.0)
+      .addScaledVector(_camHorLeft, sideBias);
+    _camTargetLook.y -= pitchDrop;
   }
-  return { targetPos, targetLook };
+  return { targetPos: _camTargetPos, targetLook: _camTargetLook };
+}
+
+function applyRearCamAntiClipping(carPos) {
+  if (!trackColliders || !trackColliders.ready) {
+    camState.groundY = lastTelemetry.trackGroundY;
+    camState.pos.y = Math.max(camState.pos.y, camState.groundY + 0.65);
+    return;
+  }
+  if (typeof trackColliders.clampCameraPos === 'function') {
+    const clamped = trackColliders.clampCameraPos(
+      camState.pos.x, camState.pos.y, camState.pos.z,
+      carPos.x, carPos.y, carPos.z
+    );
+    if (clamped) {
+      camState.pos.set(clamped.x, clamped.y, clamped.z);
+      camState.groundY = Number.isFinite(clamped.groundY) ? clamped.groundY : lastTelemetry.trackGroundY;
+    }
+  } else {
+    const gCam = trackColliders.castGroundRay(camState.pos.x, carPos.y + 4.0, camState.pos.z, 18);
+    camState.groundY = gCam.hit ? gCam.y : lastTelemetry.trackGroundY;
+    camState.pos.y = Math.max(camState.pos.y, camState.groundY + 0.65);
+  }
 }
 
 function snapCameraToCurrentMode() {
-  camState.heading = car.renderYaw;
-  camState.smoothUp.copy(car.groundNormal);
+  const rs = lastRenderState;
+  camState.smoothUp.set(rs.groundNormal.x, rs.groundNormal.y, rs.groundNormal.z).normalize();
   camState.lookSteer = 0;
   const { targetPos, targetLook } = computeDesiredCamera(camMode);
   camState.pos.copy(targetPos);
   camState.look.copy(targetLook);
-  if (spaPhysics.ready) {
-    const gCam = spaPhysics.sampleGround(camState.pos.x, camState.pos.z, car.renderPos.y + 1.5);
-    camState.groundY = gCam.hit ? gCam.y : car.trackGroundY;
-  } else {
-    camState.groundY = car.trackGroundY;
-  }
   if (camMode === 0) {
-    camState.pos.y = Math.max(camState.pos.y, camState.groundY + 0.65);
-    const dXZ = Math.hypot(camState.pos.x - car.renderPos.x, camState.pos.z - car.renderPos.z);
-    if (dXZ < 4.4) {
-      camState.pos.y = Math.max(camState.pos.y, car.renderPos.y + 2.6 + (4.4 - dXZ) * 0.45);
-    }
+    applyRearCamAntiClipping(rs.chassisPos);
+  } else {
+    camState.groundY = lastTelemetry.trackGroundY;
   }
   camera.position.copy(camState.pos);
   camera.lookAt(camState.look);
@@ -3587,73 +2919,39 @@ function updateCamera(dt, now) {
   const rig = carRigs[selectedCarKey];
   if (!rig) return;
 
-  const kmh = Math.hypot(car.vel.x, car.vel.z) * 3.6;
+  const rs = lastRenderState;
+  const tel = lastTelemetry;
+  const kmh = tel.speedKmh || 0;
   const speedFrac = Math.min(1, kmh / 320);
 
   // Smooth horizon up-vector (filters out spa.glb triangle facet seams) & gentle apex steer anticipation
-  camState.smoothUp.lerp(car.groundNormal, expAlpha(5.0, dt)).normalize();
-  camState.lookSteer += (car.steerAngle - camState.lookSteer) * expAlpha(6.0, dt);
-
-  // Smoothly damp chase heading in world space (frame-rate independent exponential decay)
-  let hDiff = car.renderYaw - camState.heading;
-  while (hDiff > Math.PI) hDiff -= Math.PI * 2;
-  while (hDiff < -Math.PI) hDiff += Math.PI * 2;
-  camState.heading += hDiff * expAlpha(camMode === 0 ? 7.5 : 22.0, dt);
+  _camGroundNorm.set(rs.groundNormal.x, rs.groundNormal.y, rs.groundNormal.z).normalize();
+  camState.smoothUp.lerp(_camGroundNorm, expAlpha(5.0, dt)).normalize();
+  camState.lookSteer += (tel.steerAngleRad - camState.lookSteer) * expAlpha(6.0, dt);
 
   const { targetPos, targetLook } = computeDesiredCamera(camMode);
 
+  // Rigid zero-lag chassis mount for all modes (Rear, T-Cam, Cockpit, Nose); orientation stabilized via smoothUp/lookSteer
+  camState.pos.copy(targetPos);
+  camState.look.copy(targetLook);
   if (camMode === 0) {
-    // Chase cam: world-space exponential damping
-    camState.pos.lerp(targetPos, expAlpha(8.5, dt));
-    camState.look.lerp(targetLook, expAlpha(14.0, dt));
+    applyRearCamAntiClipping(rs.chassisPos);
   } else {
-    // Onboard cams (T-Cam / Cockpit / Nose): zero positional lag relative to level chassis; orientation smoothed via smoothUp/lookSteer
-    camState.pos.copy(targetPos);
-    camState.look.copy(targetLook);
+    camState.groundY = tel.trackGroundY;
   }
 
-  if (spaPhysics.ready) {
-    const gCam = spaPhysics.sampleGround(camState.pos.x, camState.pos.z, car.renderPos.y + 1.5);
-    camState.groundY = gCam.hit ? gCam.y : car.trackGroundY;
-  } else {
-    camState.groundY = car.trackGroundY;
-  }
-
-  // Chase Cam Anti-Clipping Precedence: 1. Track/terrain floor -> 2. Barrier clearance -> 3. Car-hull clearance
-  if (camMode === 0) {
-    camState.pos.y = Math.max(camState.pos.y, camState.groundY + 0.65);
-    if (spaPhysics.ready) {
-      const wallHit = spaPhysics.resolveWallCollision(camState.pos.x, camState.pos.y, camState.pos.z, 0.5);
-      if (wallHit.hit) {
-        camState.pos.x += wallHit.px;
-        camState.pos.z += wallHit.pz;
-      }
-    }
-    const dXZ = Math.hypot(camState.pos.x - car.renderPos.x, camState.pos.z - car.renderPos.z);
-    if (dXZ < 4.4) {
-      camState.pos.y = Math.max(camState.pos.y, car.renderPos.y + 2.6 + (4.4 - dXZ) * 0.45);
-    }
-    if (spaPhysics.ready) {
-      const gCamPost = spaPhysics.sampleGround(camState.pos.x, camState.pos.z, car.renderPos.y + 1.5);
-      if (gCamPost.hit) {
-        camState.groundY = gCamPost.y;
-        camState.pos.y = Math.max(camState.pos.y, camState.groundY + 0.65);
-      }
-    }
-  }
-
-  // Dynamic FOV: Chase 60->76 (+1.5 X-Mode), Onboard 60->70 (+1.5 X-Mode) for crisp cockpit/halo geometry
-  const fovSpan = camMode === 0 ? 16 : 10;
-  const targetFov = 60 + fovSpan * Math.pow(speedFrac, 1.12) + (car.xMode ? 1.5 : 0);
+  // Dynamic FOV: Rear 60->73.5 (+1.5 X-Mode = 75°), Onboard 60->70 (+1.5 X-Mode)
+  const fovSpan = camMode === 0 ? 13.5 : 10;
+  const targetFov = 60 + fovSpan * Math.pow(speedFrac, 1.12) + (tel.xMode ? 1.5 : 0);
   camState.fov += (targetFov - camState.fov) * expAlpha(6.5, dt);
   camera.fov = camState.fov;
   camera.updateProjectionMatrix();
 
   // Zero micro-jitter on asphalt; smooth damped wall-impact shake only when camShake > 0
   let sx = 0, sy = 0;
-  if (car.camShake > 0) {
+  if (tel.camShake > 0) {
     const tSec = now * 0.001;
-    const shakeAmp = car.camShake * (camMode === 0 ? 0.14 : 0.025);
+    const shakeAmp = tel.camShake * (camMode === 0 ? 0.06 : 0.025);
     sx = Math.sin(tSec * 24.0) * shakeAmp;
     sy = Math.cos(tSec * 31.0) * shakeAmp;
   }
@@ -3663,8 +2961,8 @@ function updateCamera(dt, now) {
 
   // Keep sky dome centered on camera & follow-car soft shadow frustum centered on car
   skyDome.position.copy(camera.position);
-  sunLight.position.set(car.renderPos.x + 32, car.renderPos.y + 52, car.renderPos.z - 38);
-  sunLight.target.position.copy(car.renderPos);
+  sunLight.position.set(rs.chassisPos.x + 32, rs.chassisPos.y + 52, rs.chassisPos.z - 38);
+  sunLight.target.position.set(rs.chassisPos.x, rs.chassisPos.y, rs.chassisPos.z);
   sunLight.target.updateMatrixWorld();
 }
 
@@ -3697,8 +2995,9 @@ function updateAtmosphere(dt) {
 
   // Move pool of 6 dynamic trackside floodlights to the 6 poles nearest the player car!
   if (nightBlend > 0.05) {
-    const scored = floodlightPositions.map((p, i) => ({
-      p, d: (p.x - car.pos.x) ** 2 + (p.z - car.pos.z) ** 2
+    const cx = lastRenderState.chassisPos.x, cz = lastRenderState.chassisPos.z;
+    const scored = floodlightPositions.map((p) => ({
+      p, d: (p.x - cx) ** 2 + (p.z - cz) ** 2
     }));
     scored.sort((a, b) => a.d - b.d);
     for (let i = 0; i < nightTrackLights.length; i++) {
@@ -3717,7 +3016,6 @@ function updateAtmosphere(dt) {
    ============================================================================ */
 const mmCanvas = $('minimap');
 const mmCtx = mmCanvas.getContext('2d');
-// Precompute minimap projection bounds
 const mmBounds = (() => {
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
   for (const p of SPA_POINTS) {
@@ -3736,7 +3034,6 @@ function drawMinimap() {
   const ctx = mmCtx;
   ctx.clearRect(0, 0, 176, 176);
 
-  // Track outline (colored by 3 F1 sectors)
   const N = SPA_POINTS.length;
   const drawSec = (i0, i1, color) => {
     ctx.beginPath();
@@ -3750,29 +3047,25 @@ function drawMinimap() {
     ctx.lineCap = 'round';
     ctx.stroke();
   };
-  // Base shadow stroke
   drawSec(0, N, 'rgba(0,0,0,0.6)');
   drawSec(0, Math.floor(N * 0.33), '#ff5268');
   drawSec(Math.floor(N * 0.33), Math.floor(N * 0.66), '#38c8ff');
   drawSec(Math.floor(N * 0.66), N, '#cedf3f');
 
-  // Start / Finish tick
   const [sx, sz] = toMM(SPA_POINTS[0][0], SPA_POINTS[0][2]);
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(sx - 4, sz - 4, 8, 8);
 
-  // Rival car dot
-  if (rival.rig) {
-    const [rx, rz] = toMM(rival.pos.x, rival.pos.z);
+  if (rivalRig && lastRenderState.rival && lastRenderState.rival.pos) {
+    const [rx, rz] = toMM(lastRenderState.rival.pos.x, lastRenderState.rival.pos.z);
     ctx.fillStyle = selectedCarKey === 'amr26' ? '#f50537' : '#cedf3f';
     ctx.beginPath(); ctx.arc(rx, rz, 3.8, 0, Math.PI * 2); ctx.fill();
   }
 
-  // Player directional arrow
-  const [px, pz] = toMM(car.pos.x, car.pos.z);
+  const [px, pz] = toMM(lastRenderState.chassisPos.x, lastRenderState.chassisPos.z);
   ctx.save();
   ctx.translate(px, pz);
-  ctx.rotate(-car.yaw + Math.PI);
+  ctx.rotate(-(lastRenderState.renderYaw || 0) + Math.PI);
   ctx.fillStyle = '#00ffa8';
   ctx.strokeStyle = '#061214';
   ctx.lineWidth = 1.5;
@@ -3798,57 +3091,56 @@ function updateHUD(dt) {
   }
   $('hud-fps').textContent = `${currentFps} FPS`;
 
-  const kmh = Math.hypot(car.vel.x, car.vel.z) * 3.6;
+  const tel = lastTelemetry;
+  const kmh = tel.speedKmh || 0;
   $('hud-speed').textContent = String(Math.round(kmh));
-  $('hud-gear').textContent = String(car.gear);
-  $('hud-rpm').textContent = `${Math.round(car.rpm).toLocaleString()} RPM`;
+  $('hud-gear').textContent = String(tel.gear);
+  $('hud-rpm').textContent = `${Math.round(tel.rpm).toLocaleString()} RPM`;
 
-  const lit = Math.floor(Math.max(0, Math.min(1, (car.rpm - 7200) / 5300)) * 15);
+  const lit = Math.floor(Math.max(0, Math.min(1, (tel.rpm - 7200) / 5300)) * 15);
   for (let i = 0; i < 15; i++) revLeds[i].classList.toggle('on', i < lit);
 
-  $('bar-thr').style.width = `${Math.round(car.throttleSm * 100)}%`;
-  $('bar-brk').style.width = `${Math.round(car.brakeSm * 100)}%`;
-  $('bar-ers').style.width = `${Math.round(car.ers * 100)}%`;
+  $('bar-thr').style.width = `${Math.round((tel.throttleSm || 0) * 100)}%`;
+  $('bar-brk').style.width = `${Math.round((tel.brakeSm || 0) * 100)}%`;
+  $('bar-ers').style.width = `${Math.round((tel.ers || 0) * 100)}%`;
 
   const xm = $('hud-xmode');
-  xm.textContent = car.xMode ? 'AERO: X-MODE (LOW DRAG)' : (car.ersBoostOn ? 'ERS OVERTAKE ON' : 'AERO: Z-MODE');
-  xm.classList.toggle('active', car.xMode || car.ersBoostOn);
-  $('hud-long-g').textContent = car.longG.toFixed(2);
-  $('hud-lat-g').textContent = car.latG.toFixed(2);
-  $('hud-df').textContent = car.downforceMult.toFixed(2);
+  xm.textContent = tel.xMode ? 'AERO: X-MODE (LOW DRAG)' : (ersBoostOn ? 'ERS OVERTAKE ON' : 'AERO: Z-MODE');
+  xm.classList.toggle('active', !!(tel.xMode || ersBoostOn));
+  $('hud-long-g').textContent = (tel.longG || 0).toFixed(2);
+  $('hud-lat-g').textContent = (tel.latG || 0).toFixed(2);
+  $('hud-df').textContent = (tel.downforceMult || 1).toFixed(2);
 
   if (debugHudVisible) {
     $('dbg-fps').textContent = String(currentFps);
     $('dbg-dt').textContent = `${(lastClampedDt * 1000).toFixed(2)} ms`;
     $('dbg-speed').textContent = `${kmh.toFixed(1)} km/h`;
-    $('dbg-steer').textContent = `${(car.steerAngle * (180 / Math.PI)).toFixed(2)}°`;
-    $('dbg-slip').textContent = `${(car.slipAngleRad * (180 / Math.PI)).toFixed(2)}°`;
-    $('dbg-g').textContent = `${car.longG.toFixed(2)} / ${car.latG.toFixed(2)}`;
-    $('dbg-substep').textContent = `120 Hz • ${lastSubsteps}x`;
+    $('dbg-steer').textContent = `${(tel.steerAngleDeg || 0).toFixed(2)}°`;
+    $('dbg-slip').textContent = `${(tel.slipAngleDeg || 0).toFixed(2)}°`;
+    $('dbg-g').textContent = `${(tel.longG || 0).toFixed(2)} / ${(tel.latG || 0).toFixed(2)}`;
+    $('dbg-substep').textContent = `Rapier 120 Hz • ${lastSubsteps}x`;
   }
 
-  // Corner name & surface
   let corner = 'CIRCUIT DE SPA-FRANCORCHAMPS';
   for (const [a, b, label] of CORNER_ZONES) {
-    if (car.nearestIdx >= a && car.nearestIdx <= b) { corner = label; break; }
+    if (tel.nearestTrackIdx >= a && tel.nearestTrackIdx <= b) { corner = label; break; }
   }
   $('hud-corner').textContent = corner;
-  $('hud-surface').textContent = car.offTrack
-    ? `OFF-TRACK (${car.surface.toUpperCase()})`
-    : car.surface.toUpperCase();
-  $('hud-surface').style.color = car.offTrack ? '#ff6b7a' : '';
+  const surfLabel = (tel.surface || 'asphalt').toUpperCase();
+  $('hud-surface').textContent = tel.offTrack ? `OFF-TRACK (${surfLabel})` : surfLabel;
+  $('hud-surface').style.color = tel.offTrack ? '#ff6b7a' : '';
 
-  // Lap & sectors
-  $('hud-lap').textContent = lapState.active ? fmtLap(lapState.time) : '0:00.000';
-  $('hud-best').textContent = fmtLap(lapState.best);
-  $('hud-last').textContent = fmtLap(lapState.last);
+  const lap = tel.lap || { active: false, time: 0, best: Infinity, last: 0, sector: 0, s1: 0, s2: 0, s3: 0 };
+  $('hud-lap').textContent = lap.active ? fmtLap(lap.time) : '0:00.000';
+  $('hud-best').textContent = fmtLap(lap.best);
+  $('hud-last').textContent = fmtLap(lap.last);
   const s1 = $('sec-1'), s2 = $('sec-2'), s3 = $('sec-3');
-  s1.textContent = lapState.s1 > 0 ? `S1 ${lapState.s1.toFixed(1)}` : 'S1 --.-';
-  s2.textContent = lapState.s2 > 0 ? `S2 ${lapState.s2.toFixed(1)}` : 'S2 --.-';
-  s3.textContent = lapState.s3 > 0 ? `S3 ${lapState.s3.toFixed(1)}` : 'S3 --.-';
-  s1.className = 'sec-pill ' + (lapState.s1 > 0 ? 'done' : lapState.sector === 1 ? 'active' : '');
-  s2.className = 'sec-pill ' + (lapState.s2 > 0 ? 'done' : lapState.sector === 2 ? 'active' : '');
-  s3.className = 'sec-pill ' + (lapState.s3 > 0 ? 'done' : lapState.sector === 3 ? 'active' : '');
+  s1.textContent = lap.s1 > 0 ? `S1 ${lap.s1.toFixed(1)}` : 'S1 --.-';
+  s2.textContent = lap.s2 > 0 ? `S2 ${lap.s2.toFixed(1)}` : 'S2 --.-';
+  s3.textContent = lap.s3 > 0 ? `S3 ${lap.s3.toFixed(1)}` : 'S3 --.-';
+  s1.className = 'sec-pill ' + (lap.s1 > 0 ? 'done' : lap.sector === 1 ? 'active' : '');
+  s2.className = 'sec-pill ' + (lap.s2 > 0 ? 'done' : lap.sector === 2 ? 'active' : '');
+  s3.className = 'sec-pill ' + (lap.s3 > 0 ? 'done' : lap.sector === 3 ? 'active' : '');
 
   hudAccum += dt;
   if (hudAccum > 0.05) { hudAccum = 0; drawMinimap(); }
@@ -3856,7 +3148,7 @@ function updateHUD(dt) {
   dashAccum += dt;
   if (dashAccum > 0.055) {
     dashAccum = 0;
-    cockpitDash.update(kmh, car.gear, car.rpm, car.ers, car.xMode);
+    cockpitDash.update(kmh, tel.gear, tel.rpm, tel.ers, tel.xMode);
   }
 }
 
@@ -3900,14 +3192,14 @@ function toggleDebugHud(force) {
   $('debug-hud').classList.toggle('show', debugHudVisible);
   $('q-debug').classList.toggle('on', debugHudVisible);
   if (debugHudVisible) {
-    const kmh = Math.hypot(car.vel.x, car.vel.z) * 3.6;
+    const tel = lastTelemetry;
     $('dbg-fps').textContent = String(currentFps);
     $('dbg-dt').textContent = `${(lastClampedDt * 1000).toFixed(2)} ms`;
-    $('dbg-speed').textContent = `${kmh.toFixed(1)} km/h`;
-    $('dbg-steer').textContent = `${(car.steerAngle * (180 / Math.PI)).toFixed(2)}°`;
-    $('dbg-slip').textContent = `${(car.slipAngleRad * (180 / Math.PI)).toFixed(2)}°`;
-    $('dbg-g').textContent = `${car.longG.toFixed(2)} / ${car.latG.toFixed(2)}`;
-    $('dbg-substep').textContent = `120 Hz • ${lastSubsteps}x`;
+    $('dbg-speed').textContent = `${(tel.speedKmh || 0).toFixed(1)} km/h`;
+    $('dbg-steer').textContent = `${(tel.steerAngleDeg || 0).toFixed(2)}°`;
+    $('dbg-slip').textContent = `${(tel.slipAngleDeg || 0).toFixed(2)}°`;
+    $('dbg-g').textContent = `${(tel.longG || 0).toFixed(2)} / ${(tel.latG || 0).toFixed(2)}`;
+    $('dbg-substep').textContent = `Rapier 120 Hz • ${lastSubsteps}x`;
   }
 }
 function togglePause(force) {
@@ -3916,7 +3208,7 @@ function togglePause(force) {
   paused = nextPaused;
   $('pause-overlay').classList.toggle('show', paused);
   clearAllKeys();
-  physicsAccum = 0;
+  if (vehicleController) vehicleController.clearAccumulator();
   lastFrameTime = null;
   blurActiveElement();
 }
@@ -3951,8 +3243,8 @@ window.addEventListener('keydown', e => {
   else if (e.code === 'KeyR') resetCarToTrack(e.shiftKey);
   else if (e.code === 'KeyV') swapCar();
   else if (e.code === 'KeyE') {
-    car.ersBoostOn = !car.ersBoostOn;
-    showToast(car.ersBoostOn ? '350 kW ERS Overtake Boost ON' : 'ERS Standard Deploy');
+    ersBoostOn = !ersBoostOn;
+    showToast(ersBoostOn ? '350 kW ERS Overtake Boost ON' : 'ERS Standard Deploy');
   }
 });
 window.addEventListener('keyup', e => { delete keys[e.code]; });
@@ -4003,13 +3295,13 @@ loaderBox.addEventListener('drop', e => {
 
 // Start / HUD / Pause Buttons
 $('btn-start').addEventListener('click', () => {
-  if (!loadedAssets.spa || !loadedAssets[selectedCarKey]) return;
+  if (!loadedAssets.spa || !loadedAssets[selectedCarKey] || !(trackColliders && trackColliders.ready) || !vehicleController) return;
   blurActiveElement();
   clearAllKeys();
   audio.init();
   gameStarted = true;
   paused = false;
-  physicsAccum = 0;
+  if (vehicleController) vehicleController.clearAccumulator();
   lastFrameTime = null;
   $('title-screen').classList.add('hidden');
   $('hud').classList.add('show');
@@ -4032,7 +3324,7 @@ $('btn-back-garage').addEventListener('click', () => {
   blurActiveElement();
   togglePause(false);
   gameStarted = false;
-  physicsAccum = 0;
+  if (vehicleController) vehicleController.clearAccumulator();
   lastFrameTime = null;
   $('hud').classList.remove('show');
   $('title-screen').classList.remove('hidden');
@@ -4042,101 +3334,49 @@ $('btn-back-garage').addEventListener('click', () => {
 /* ============================================================================
    15. READ-ONLY TELEMETRY DEBUG PROXY & MAIN RENDER LOOP
    ============================================================================ */
-function runPureTimestepComparison() {
-  const mkState = (v0 = 0) => ({
-    x: 0, z: 0, vx: 0, vz: v0, yaw: 0, yawRate: 0, steerInputSm: 0, steerAngle: 0,
-    throttleSm: 0, brakeSm: 0, ers: 1, xMode: false, downforceMult: 1,
-    slipAngleRad: 0, longAccel: 0, longG: 0, latG: 0
-  });
-  const sim = (fps, secs, initV, inputFn, env = {}) => {
-    const st = mkState(initV);
-    const frameDt = Math.min(MAX_FRAME_DT, 1 / fps);
-    let accum = 0, t = 0;
-    const frames = Math.round(secs * fps);
-    let t100 = null, t200 = null, vmax = 0, peakBrakeG = 0, g100 = null, g50 = null, stopDist = null, maxLatG = 0, maxSlipDeg = 0;
-    for (let f = 0; f < frames; f++) {
-      accum = Math.min(accum + frameDt, FIXED_DT * MAX_SUBSTEPS);
-      let sub = 0;
-      while (accum >= FIXED_DT - 1e-9 && sub < MAX_SUBSTEPS) {
-        stepVehicleDynamics(st, inputFn(t, st), FIXED_DT, env);
-        accum = Math.max(0, accum - FIXED_DT);
-        t += FIXED_DT;
-        sub++;
-        const kmh = Math.hypot(st.vx, st.vz) * 3.6;
-        if (kmh > vmax) vmax = kmh;
-        if (t100 === null && kmh >= 100) t100 = t;
-        if (t200 === null && kmh >= 200) t200 = t;
-        if (-st.longG > peakBrakeG) peakBrakeG = -st.longG;
-        if (g100 === null && kmh <= 100) g100 = -st.longG;
-        if (g50 === null && kmh <= 50) g50 = -st.longG;
-        if (stopDist === null && kmh <= 1.0) stopDist = st.z;
-        if (Math.abs(st.latG) > maxLatG) maxLatG = Math.abs(st.latG);
-        const sd = Math.abs(st.slipAngleRad * (180 / Math.PI));
-        if (sd > maxSlipDeg) maxSlipDeg = sd;
-      }
-    }
-    const endSpeed = Math.hypot(st.vx, st.vz);
-    const turnRadiusM = Math.abs(st.yawRate) > 1e-4 ? endSpeed / Math.abs(st.yawRate) : Infinity;
-    return Object.freeze({
-      t100, t200, vmax, peakBrakeG, g100, g50, stopDist,
-      endX: st.x, endZ: st.z, endYaw: st.yaw, maxLatG, maxSlipDeg, turnRadiusM
-    });
-  };
-  const thrIn = () => ({ rawThr: 1, rawBrk: 0, rawLeft: 0, rawRight: 0, handbrake: false, ersBoostOn: false });
-  const brkIn = () => ({ rawThr: 0, rawBrk: 1, rawLeft: 0, rawRight: 0, handbrake: false, ersBoostOn: false });
-  const trnIn = () => ({ rawThr: 1, rawBrk: 0, rawLeft: 1, rawRight: 0, handbrake: false, ersBoostOn: false });
-
-  const accel60 = sim(60, 22, 0, thrIn);
-  const accel120 = sim(120, 22, 0, thrIn);
-  const brake60 = sim(60, 6, 300 / 3.6, brkIn);
-  const brake120 = sim(120, 6, 300 / 3.6, brkIn);
-  const turn60 = sim(60, 2.5, 200 / 3.6, trnIn);
-  const turn120 = sim(120, 2.5, 200 / 3.6, trnIn);
-
-  return Object.freeze({
-    fixedDt: FIXED_DT,
-    accel60, accel120,
-    brake60, brake120,
-    turn60, turn120,
-    brakeDistDeltaM: Math.abs((brake60.stopDist || 0) - (brake120.stopDist || 0)),
-    turnRadiusDeltaM: Math.abs(turn60.turnRadiusM - turn120.turnRadiusM),
-    turnYawDeltaRad: Math.abs(turn60.endYaw - turn120.endYaw)
-  });
-}
-
 const debugProxy = Object.freeze({
-  get speedKmh() { return Math.hypot(car.vel.x, car.vel.z) * 3.6; },
-  get speedMs() { return Math.hypot(car.vel.x, car.vel.z); },
+  get physicsEngine() { return 'rapier3d'; },
+  get rapierVersion() { return (rapierInstance && typeof rapierInstance.version === 'function') ? rapierInstance.version() : '0.14.0'; },
+  get speedKmh() { return lastTelemetry.speedKmh; },
+  get speedMs() { return lastTelemetry.speedMs; },
   get dt() { return lastClampedDt; },
   get dtMs() { return lastClampedDt * 1000; },
   get fixedDt() { return FIXED_DT; },
-  get physicsStepCount() { return physicsStepCount; },
+  get physicsStepCount() { return lastTelemetry.physicsStepCount || 0; },
   get lastSubsteps() { return lastSubsteps; },
   get fps() { return currentFps; },
-  get steerAngleRad() { return car.steerAngle; },
-  get steerAngleDeg() { return car.steerAngle * (180 / Math.PI); },
-  get slipAngleRad() { return car.slipAngleRad; },
-  get slipAngleDeg() { return car.slipAngleRad * (180 / Math.PI); },
-  get longG() { return car.longG; },
-  get latG() { return car.latG; },
-  get downforceMult() { return car.downforceMult; },
-  get gear() { return car.gear; },
-  get rpm() { return car.rpm; },
-  get xMode() { return car.xMode; },
-  get surface() { return car.surface; },
-  get offTrack() { return car.offTrack; },
+  get steerAngleRad() { return lastTelemetry.steerAngleRad; },
+  get steerAngleDeg() { return lastTelemetry.steerAngleDeg; },
+  get slipAngleRad() { return lastTelemetry.slipAngleRad; },
+  get slipAngleDeg() { return lastTelemetry.slipAngleDeg; },
+  get longG() { return lastTelemetry.longG; },
+  get latG() { return lastTelemetry.latG; },
+  get downforceMult() { return lastTelemetry.downforceMult; },
+  get gear() { return lastTelemetry.gear; },
+  get rpm() { return lastTelemetry.rpm; },
+  get xMode() { return lastTelemetry.xMode; },
+  get surface() { return lastTelemetry.surface; },
+  get offTrack() { return lastTelemetry.offTrack; },
   get carKey() { return selectedCarKey; },
   get gameStarted() { return gameStarted; },
   get paused() { return paused; },
   get debugHudVisible() { return debugHudVisible; },
   get camMode() { return camMode; },
+  get camName() { return CAM_NAMES[camMode]; },
+  get camNames() { return Object.freeze([...CAM_NAMES]); },
   get nightMode() { return nightMode; },
   get nightBlend() { return nightBlend; },
-  get position() { return Object.freeze({ x: car.pos.x, y: car.pos.y, z: car.pos.z }); },
-  get velocity() { return Object.freeze({ x: car.vel.x, y: car.vel.y, z: car.vel.z }); },
-  get yaw() { return car.yaw; },
-  get yawRate() { return car.yawRate; },
-  get trackGroundY() { return car.trackGroundY; },
+  get position() {
+    const p = lastTelemetry.position || lastRenderState.chassisPos;
+    return Object.freeze({ x: p.x, y: p.y, z: p.z });
+  },
+  get velocity() {
+    const v = lastTelemetry.velocity || { x: 0, y: 0, z: 0 };
+    return Object.freeze({ x: v.x, y: v.y, z: v.z });
+  },
+  get yaw() { return lastTelemetry.yaw; },
+  get yawRate() { return lastTelemetry.yawRate; },
+  get trackGroundY() { return lastTelemetry.trackGroundY; },
   get cameraPos() { return Object.freeze({ x: camera.position.x, y: camera.position.y, z: camera.position.z }); },
   get cameraLook() { return Object.freeze({ x: camState.look.x, y: camState.look.y, z: camState.look.z }); },
   get cameraFov() { return camera.fov; },
@@ -4152,11 +3392,11 @@ const debugProxy = Object.freeze({
     const h = Math.hypot(d.x, d.z) || 1e-6;
     return Math.atan2(d.y, h) * (180 / Math.PI);
   },
-  get nearestTrackIdx() { return car.nearestIdx; },
-  get lapTime() { return lapState.time; },
-  get groundTriCount() { return spaPhysics.groundTriCount; },
-  get wallSegCount() { return spaPhysics.wallSegCount; },
-  get wallTriCount() { return spaPhysics.wallTriCount; },
+  get nearestTrackIdx() { return lastTelemetry.nearestTrackIdx; },
+  get lapTime() { return lastTelemetry.lap ? lastTelemetry.lap.time : 0; },
+  get groundTriCount() { return trackColliders ? trackColliders.groundTriCount : 0; },
+  get wallSegCount() { return trackColliders ? trackColliders.wallSegCount : 0; },
+  get wallTriCount() { return trackColliders ? trackColliders.wallTriCount : 0; },
   get soundMode() { return audio.soundMode; },
   get wavAudioReady() { return audio.wavReady; },
   get loadedAudioTracks() { return audio.getLoadedAudioTracks(); },
@@ -4169,12 +3409,42 @@ const debugProxy = Object.freeze({
     return Object.freeze(spec.slices.map(s => Object.freeze({ ...s })));
   },
   get playerMeshVisible() { const r = carRigs[selectedCarKey]; return !!(r && r.root.visible); },
-  get rivalMeshVisible() { return !!(rival.rig && rival.rig.root.visible); },
+  get rivalMeshVisible() { return !!(rivalRig && rivalRig.root.visible); },
   get playerMeshPos() {
     const r = carRigs[selectedCarKey];
     return r ? Object.freeze({ x: r.root.position.x, y: r.root.position.y, z: r.root.position.z }) : Object.freeze({ x: 0, y: 0, z: 0 });
   },
-  runTimestepComparison: runPureTimestepComparison
+  get wheelTelemetry() {
+    const ws = (lastRenderState && lastRenderState.wheels) || [];
+    return Object.freeze(ws.map(w => Object.freeze({ ...w })));
+  },
+  get wheelHubInfo() {
+    const r = carRigs[selectedCarKey];
+    if (!r || !r.wheelDebug) return Object.freeze([]);
+    r.bodyTilt.updateMatrixWorld(true);
+    const bodyInv = new THREE.Matrix4().copy(r.bodyTilt.matrixWorld).invert();
+    const tmpW = new THREE.Vector3();
+    const wheelStates = (lastRenderState && lastRenderState.wheels) || [];
+    return Object.freeze(r.wheelDebug.map((w, idx) => {
+      w.spinPivot.getWorldPosition(tmpW);
+      const localNow = tmpW.clone().applyMatrix4(bodyInv);
+      const ws = wheelStates.find(item => item.id === w.id) || wheelStates[idx];
+      const suspOffsetY = ws && Number.isFinite(ws.suspOffsetY) ? ws.suspOffsetY : 0;
+      return Object.freeze({
+        id: w.id,
+        camberDeg: w.camberDeg,
+        restHubLocal: Object.freeze({ x: w.hubLocal.x, y: w.hubLocal.y, z: w.hubLocal.z }),
+        hubLocal: Object.freeze({ x: w.hubLocal.x, y: w.hubLocal.y + suspOffsetY, z: w.hubLocal.z }),
+        suspOffsetY,
+        liveHubLocal: Object.freeze({ x: localNow.x, y: localNow.y, z: localNow.z }),
+        liveHubWorld: Object.freeze({ x: tmpW.x, y: tmpW.y, z: tmpW.z }),
+        axis: Object.freeze({ x: w.axis.x, y: w.axis.y, z: w.axis.z }),
+        steerRad: w.steerPivot.rotation.y,
+        spinRad: w.spinPivot.rotation.x
+      });
+    }));
+  },
+  runTimestepComparison: () => (vehicleController ? vehicleController.runTimestepComparison() : null)
 });
 Object.defineProperty(window, '__simDebug', {
   value: debugProxy,
@@ -4185,29 +3455,30 @@ Object.defineProperty(window, '__simDebug', {
 function animate(now) {
   requestAnimationFrame(animate);
   if (lastFrameTime === null) lastFrameTime = now;
-  const frameDt = Math.min(MAX_FRAME_DT, Math.max(0, (now - lastFrameTime) / 1000));
+  const frameDt = Math.min(0.05, Math.max(0, (now - lastFrameTime) / 1000));
   lastFrameTime = now;
   lastClampedDt = frameDt;
 
-  if (gameStarted && !paused) {
-    // Fixed-timestep 120 Hz physics accumulator with max substeps guard
-    physicsAccum = Math.min(physicsAccum + frameDt, FIXED_DT * MAX_SUBSTEPS);
-    let substeps = 0;
-    while (physicsAccum >= FIXED_DT - 1e-9 && substeps < MAX_SUBSTEPS) {
-      stepPhysicsFixed(FIXED_DT);
-      physicsAccum = Math.max(0, physicsAccum - FIXED_DT);
-      substeps++;
-      physicsStepCount++;
-    }
-    lastSubsteps = substeps;
-    const alpha = physicsAccum / FIXED_DT;
-    syncCarVisuals(frameDt, alpha, now);
+  if (gameStarted && !paused && vehicleController) {
+    const stepInfo = vehicleController.step(frameDt, {
+      throttle: (keys['KeyW'] || keys['ArrowUp']) ? 1 : 0,
+      brake: (keys['KeyS'] || keys['ArrowDown']) ? 1 : 0,
+      left: (keys['KeyA'] || keys['ArrowLeft']) ? 1 : 0,
+      right: (keys['KeyD'] || keys['ArrowRight']) ? 1 : 0,
+      handbrake: !!keys['Space'],
+      ersBoostOn
+    });
+    lastSubsteps = stepInfo.substeps;
+    lastClampedDt = stepInfo.clampedDt;
+    lastRenderState = vehicleController.getRenderState(stepInfo.alpha);
+    lastTelemetry = vehicleController.getTelemetry();
+
+    syncCarVisuals(frameDt, lastRenderState, lastTelemetry, now);
     updateParticles(frameDt);
     updateCamera(frameDt, now);
     updateAtmosphere(frameDt);
     updateHUD(frameDt);
   } else {
-    physicsAccum = 0;
     lastSubsteps = 0;
     audio.update(frameDt, {
       rpm: 4000, throttle: 0, brake: 0,
