@@ -624,7 +624,7 @@ const CAR_META = {
     accent: '#cedf3f',
     targetLen: 5.45,
     rearPos: new THREE.Vector3(0, 2.08, -5.45),
-    cockpitPos: new THREE.Vector3(0, 0.86, 0.04),
+    cockpitPos: new THREE.Vector3(0, 0.80, -0.04),
     tcamPos: new THREE.Vector3(0, 1.42, -0.26),
     nosePos: new THREE.Vector3(0, 0.56, 2.25),
     puVoicing: 'honda'
@@ -635,7 +635,7 @@ const CAR_META = {
     accent: '#f50537',
     targetLen: 5.40,
     rearPos: new THREE.Vector3(0, 2.08, -5.42),
-    cockpitPos: new THREE.Vector3(0, 0.86, 0.08),
+    cockpitPos: new THREE.Vector3(0, 0.80, -0.05),
     tcamPos: new THREE.Vector3(0, 1.42, -0.24),
     nosePos: new THREE.Vector3(0, 0.56, 2.20),
     puVoicing: 'audi'
@@ -687,7 +687,7 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 $('canvas-wrap').appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.12, 4200);
+const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.08, 4200);
 
 // Sky dome shader (smooth day / night blend with sun glow and subtle stars)
 const skyUniforms = {
@@ -2785,7 +2785,7 @@ function computeDesiredCamera(mode) {
     const localEye = mode === 1 ? meta.tcamPos : mode === 2 ? meta.cockpitPos : meta.nosePos;
     _camTargetPos.copy(localEye).applyQuaternion(_camMountQuat).add(_camChassisPos);
     const sideBias = camState.lookSteer * (mode === 1 ? 0.55 : mode === 2 ? 0.35 : 0.20);
-    const pitchDrop = mode === 1 ? 0.55 : mode === 2 ? 0.06 : 0.08;
+    const pitchDrop = mode === 1 ? 0.55 : mode === 2 ? 1.75 : 0.08;
     _camTargetLook.copy(_camTargetPos)
       .addScaledVector(_camHorFwd, 28.0)
       .addScaledVector(_camHorLeft, sideBias);
