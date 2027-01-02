@@ -298,6 +298,7 @@
     background: rgba(255,255,255,0.08); color: var(--muted); letter-spacing: 0.7px;
   }
   .xmode-tag.active { background: rgba(0, 229, 168, 0.25); color: #5dffce; border: 1px solid rgba(0,229,168,0.5); }
+  .xmode-tag.clip { background: rgba(255, 179, 0, 0.24); color: #ffd166; border: 1px solid rgba(255, 179, 0, 0.65); box-shadow: 0 0 10px rgba(255, 179, 0, 0.25); }
 
   .pedal-bars { display: flex; flex-direction: column; gap: 6px; }
   .pbar-row { display: flex; align-items: center; gap: 8px; font-size: 10px; font-weight: 800; color: var(--muted); }
@@ -307,6 +308,15 @@
   .pbar-fill.thr { background: linear-gradient(90deg, #00d67f, #9ef01a); }
   .pbar-fill.brk { background: linear-gradient(90deg, #ff6b35, #ff1e42); }
   .pbar-fill.ers { background: linear-gradient(90deg, #00b4d8, #48cae4); }
+  .pbar-fill.ers.clipping {
+    background: linear-gradient(90deg, #ff9500, #ffd166);
+    box-shadow: 0 0 8px rgba(255, 179, 0, 0.75);
+    animation: clipPulse 0.42s ease-in-out infinite alternate;
+  }
+  @keyframes clipPulse {
+    from { filter: brightness(0.88); }
+    to { filter: brightness(1.32); }
+  }
 
   /* Bottom-left compact hint */
   .hud-bottom-left {
@@ -496,6 +506,7 @@
         <div class="dbg-item"><span class="dbg-k">STEER</span><span class="dbg-v" id="dbg-steer">0.00°</span></div>
         <div class="dbg-item"><span class="dbg-k">SLIP</span><span class="dbg-v" id="dbg-slip">0.00°</span></div>
         <div class="dbg-item"><span class="dbg-k">G-FORCE</span><span class="dbg-v" id="dbg-g">0.00 / 0.00</span></div>
+        <div class="dbg-item" style="grid-column: 1 / -1"><span class="dbg-k">MGU-K</span><span class="dbg-v" id="dbg-mguk">0 kW IDLE</span></div>
       </div>
     </div>
   </div>
@@ -1087,13 +1098,13 @@ class CockpitDashCanvas {
     this.revTex.flipY = false;
     this.revTex.wrapS = this.revTex.wrapT = THREE.RepeatWrapping;
     this.revTex.anisotropy = 4;
-    this.update(0, 'N', 4200, 1.0, false);
+    this.update(0, 'N', 4200, 1.0, false, false);
   }
-  update(kmh, gear, rpm, ers, xmode) {
+  update(kmh, gear, rpm, ers, xmode, superClipping = false) {
     const ctx = this.ctx;
     ctx.fillStyle = '#070c12';
     ctx.fillRect(0, 0, 256, 128);
-    ctx.strokeStyle = '#cedf3f';
+    ctx.strokeStyle = superClipping ? '#ffb703' : '#cedf3f';
     ctx.lineWidth = 3;
     ctx.strokeRect(4, 4, 248, 120);
     // Gear center
@@ -1111,13 +1122,13 @@ class CockpitDashCanvas {
     ctx.font = '700 13px sans-serif';
     ctx.fillText('KPH', 16, 68);
     // ERS right
-    ctx.fillStyle = '#38d2ff';
+    ctx.fillStyle = superClipping ? '#ffd166' : '#38d2ff';
     ctx.font = '800 24px Consolas, monospace';
     ctx.textAlign = 'right';
     ctx.fillText(`${Math.round(ers * 100)}%`, 240, 46);
-    ctx.fillStyle = xmode ? '#cedf3f' : '#7b8fa6';
+    ctx.fillStyle = superClipping ? '#ffb703' : (xmode ? '#cedf3f' : '#7b8fa6');
     ctx.font = '800 13px sans-serif';
-    ctx.fillText(xmode ? 'X-MODE' : 'ERS', 240, 68);
+    ctx.fillText(superClipping ? 'S-CLIP' : (xmode ? 'X-MODE' : 'ERS'), 240, 68);
     // RPM footer
     ctx.fillStyle = '#b9c9dc';
     ctx.font = '700 15px Consolas, monospace';
@@ -2528,6 +2539,10 @@ function createDefaultTelemetry() {
     brakeSm: 0,
     ers: 1.0,
     ersBoostOn: false,
+    superClipping: false,
+    superClipFactor: 0,
+    mgukPowerKw: 0,
+    ersMode: 'IDLE',
     xMode: false,
     surface: 'asphalt',
     offTrack: false,
@@ -2599,12 +2614,29 @@ function applyRigPoseFromState(rig, rs, tel, frameDt = 0, now = 0) {
 
   if (tel && now > 0) {
     rig.brakeDiscMats.forEach(m => { m.emissiveIntensity = (tel.brakeHeat || 0) * 2.4; });
+    const braking = tel.brakeSm > 0.15;
+    const clipping = !!tel.superClipping;
+    // Crisp ~4.5 Hz FIA rear harvest flasher during Automatic Super Clipping (distinct from solid braking red)
+    const clipFlashOn = Math.sin(now * 0.028) > 0;
     const blink = (Math.sin(now * 0.022) > 0) ? 1 : 0.25;
     const ersDeploy = ersBoostOn && tel.throttleSm > 0.5 && tel.ers > 0.02;
-    const rearInt = tel.brakeSm > 0.15 ? 2.6 : (nightMode ? 1.8 : 0.55) * (ersDeploy ? 1.4 : blink);
+    let rearInt;
+    if (braking) {
+      rearInt = 2.6;
+    } else if (clipping) {
+      rearInt = clipFlashOn ? (nightMode ? 3.6 : 2.8) : 0.12;
+    } else {
+      rearInt = (nightMode ? 1.8 : 0.55) * (ersDeploy ? 1.4 : blink);
+    }
     rig.rearLightMats.forEach(m => { m.emissiveIntensity = rearInt; });
     if (rig.rearPointLight) {
-      rig.rearPointLight.intensity = nightMode ? (tel.brakeSm > 0.15 ? 5.5 : 2.6) : (tel.brakeSm > 0.15 ? 1.6 : 0.2);
+      if (braking) {
+        rig.rearPointLight.intensity = nightMode ? 5.5 : 1.6;
+      } else if (clipping) {
+        rig.rearPointLight.intensity = clipFlashOn ? (nightMode ? 6.0 : 2.4) : 0.15;
+      } else {
+        rig.rearPointLight.intensity = nightMode ? 2.6 : 0.2;
+      }
     }
   }
 }
@@ -2960,6 +2992,13 @@ function drawMinimap() {
   ctx.restore();
 }
 
+function formatMgukDebug(tel) {
+  const kw = Math.round(tel.mgukPowerKw || 0);
+  const sign = kw > 0 ? '+' : '';
+  if (tel.superClipping) return `${sign}${kw} kW CLIP`;
+  return `${sign}${kw} kW ${tel.ersMode || 'IDLE'}`;
+}
+
 let hudAccum = 0, fpsFrames = 0, fpsTimer = 0, fpsEma = 0, fpsHasWindow = false, dashAccum = 0;
 function updateHUD(dt) {
   if (dt > 0.001) {
@@ -2987,11 +3026,21 @@ function updateHUD(dt) {
 
   $('bar-thr').style.width = `${Math.round((tel.throttleSm || 0) * 100)}%`;
   $('bar-brk').style.width = `${Math.round((tel.brakeSm || 0) * 100)}%`;
-  $('bar-ers').style.width = `${Math.round((tel.ers || 0) * 100)}%`;
+  const ersBar = $('bar-ers');
+  ersBar.style.width = `${Math.round((tel.ers || 0) * 100)}%`;
+  ersBar.classList.toggle('clipping', !!tel.superClipping);
 
   const xm = $('hud-xmode');
-  xm.textContent = tel.xMode ? 'AERO: X-MODE (LOW DRAG)' : (ersBoostOn ? 'ERS OVERTAKE ON' : 'AERO: Z-MODE');
-  xm.classList.toggle('active', !!(tel.xMode || ersBoostOn));
+  if (tel.superClipping) {
+    const kw = Math.round(tel.mgukPowerKw || -250);
+    xm.textContent = `SUPER CLIP (${kw} kW)`;
+    xm.classList.add('clip');
+    xm.classList.remove('active');
+  } else {
+    xm.classList.remove('clip');
+    xm.textContent = tel.xMode ? 'AERO: X-MODE (LOW DRAG)' : (ersBoostOn ? 'ERS OVERTAKE ON' : 'AERO: Z-MODE');
+    xm.classList.toggle('active', !!(tel.xMode || ersBoostOn));
+  }
   $('hud-long-g').textContent = (tel.longG || 0).toFixed(2);
   $('hud-lat-g').textContent = (tel.latG || 0).toFixed(2);
   $('hud-df').textContent = (tel.downforceMult || 1).toFixed(2);
@@ -3003,6 +3052,9 @@ function updateHUD(dt) {
     $('dbg-steer').textContent = `${(tel.steerAngleDeg || 0).toFixed(2)}°`;
     $('dbg-slip').textContent = `${(tel.slipAngleDeg || 0).toFixed(2)}°`;
     $('dbg-g').textContent = `${(tel.longG || 0).toFixed(2)} / ${(tel.latG || 0).toFixed(2)}`;
+    const mgukEl = $('dbg-mguk');
+    mgukEl.textContent = formatMgukDebug(tel);
+    mgukEl.style.color = tel.superClipping ? '#ffd166' : '';
     $('dbg-substep').textContent = `Rapier 120 Hz • ${lastSubsteps}x`;
   }
 
@@ -3033,7 +3085,7 @@ function updateHUD(dt) {
   dashAccum += dt;
   if (dashAccum > 0.055) {
     dashAccum = 0;
-    cockpitDash.update(kmh, tel.gear, tel.rpm, tel.ers, tel.xMode);
+    cockpitDash.update(kmh, tel.gear, tel.rpm, tel.ers, tel.xMode, !!tel.superClipping);
   }
 }
 
@@ -3080,6 +3132,9 @@ function toggleDebugHud(force) {
     $('dbg-steer').textContent = `${(tel.steerAngleDeg || 0).toFixed(2)}°`;
     $('dbg-slip').textContent = `${(tel.slipAngleDeg || 0).toFixed(2)}°`;
     $('dbg-g').textContent = `${(tel.longG || 0).toFixed(2)} / ${(tel.latG || 0).toFixed(2)}`;
+    const mgukEl = $('dbg-mguk');
+    mgukEl.textContent = formatMgukDebug(tel);
+    mgukEl.style.color = tel.superClipping ? '#ffd166' : '';
     $('dbg-substep').textContent = `Rapier 120 Hz • ${lastSubsteps}x`;
   }
 }
@@ -3235,6 +3290,17 @@ const debugProxy = Object.freeze({
   get downforceMult() { return lastTelemetry.downforceMult; },
   get gear() { return lastTelemetry.gear; },
   get rpm() { return lastTelemetry.rpm; },
+  get throttleSm() { return lastTelemetry.throttleSm || 0; },
+  get ers() { return lastTelemetry.ers !== undefined ? lastTelemetry.ers : 1; },
+  get ersBoostOn() { return !!lastTelemetry.ersBoostOn; },
+  get superClipping() { return !!lastTelemetry.superClipping; },
+  get superClipFactor() { return lastTelemetry.superClipFactor || 0; },
+  get mgukPowerKw() { return lastTelemetry.mgukPowerKw || 0; },
+  get ersMode() { return lastTelemetry.ersMode || 'IDLE'; },
+  get rearLightIntensity() {
+    const r = carRigs[selectedCarKey];
+    return (r && r.rearLightMats && r.rearLightMats[0]) ? r.rearLightMats[0].emissiveIntensity : 0;
+  },
   get xMode() { return lastTelemetry.xMode; },
   get surface() { return lastTelemetry.surface; },
   get offTrack() { return lastTelemetry.offTrack; },

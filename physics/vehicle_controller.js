@@ -27,8 +27,15 @@ const PHYS = Object.freeze({
   aeroDragZ: 0.00116,         // Z-Mode quadratic drag (m^-1)
   aeroDragX: 0.000815,        // X-Mode low-drag straight (m^-1) -> 335-350 km/h on Kemmel
   baseTractionAccel: 12.25,   // 0-100 ~2.60 s
-  powerPerKg: 1015,           // 2026 50/50 ICE + 350 kW MGU-K specific power -> 0-200 ~4.5-4.6 s
-  ersBonusPowerPerKg: 42,     // ERS Overtake bonus specific power
+  icePowerKw: 468,            // 2026 1.6T V6 ICE (~468 kW)
+  mgukDeployMaxKw: 350,       // 2026 350 kW MGU-K deploy (468 + 350 = 818 kW -> 0-200 ~4.5 s)
+  mgukSuperClipKw: 250,       // 2026 FIA full-throttle automatic super clipping (-250 kW harvest)
+  mgukRegenMaxKw: 350,        // 2026 FIA braking regen (-350 kW max)
+  powerPerKg: 1015,           // 2026 50/50 ICE + 350 kW MGU-K peak specific power -> 0-200 ~4.5-4.6 s
+  ersBonusPowerPerKg: 42,     // ERS Overtake extra peak mapping margin
+  deployDrainPerSec: 0.0138,  // Natural 4 MJ battery depletion rate at full +350 kW deploy (~86% by end of Kemmel)
+  overtakeDrainPerSec: 0.085, // Faster depletion during manual ERS Overtake
+  superClipChargePerSec: 0.068,// Rapid full-throttle super-clip recharge (~+6.8%/s at -250 kW)
   muLatBase: 1.92,            // Base mechanical lateral grip mu (tapers gently with high aero load)
   steerLowRad: 0.45,          // ~25.8 deg lock at <= 80 km/h (#34 calm steering curve)
   steerHighRad: 0.058,        // ~3.32 deg precision lock at >= 320 km/h
@@ -195,6 +202,11 @@ export class F1VehicleController {
     this.rpm = 4200;
     this.ers = 1.0;
     this.ersBoostOn = false;
+    this.superClipping = false;
+    this.superClipReason = null;
+    this.superClipFactor = 0;
+    this.mgukPowerKw = 0;
+    this.ersMode = 'IDLE';
     this.xMode = false;
     this.surface = 'asphalt';
     this.offTrack = false;
@@ -367,6 +379,12 @@ export class F1VehicleController {
     this.vel = { x: 0, y: 0, z: 0 };
     this.gear = 1;
     this.rpm = 4200;
+    this.ers = 1.0;
+    this.superClipping = false;
+    this.superClipReason = null;
+    this.superClipFactor = 0;
+    this.mgukPowerKw = 0;
+    this.ersMode = 'IDLE';
     this.xMode = false;
     this.surface = 'asphalt';
     this.offTrack = false;
@@ -562,11 +580,81 @@ export class F1VehicleController {
       this.throttleSm > 0.72 &&
       !handbrake;
 
-    // ERS 350 kW Battery Deploy & Braking Harvest
-    const ersDeploy = ersBoostOn && this.throttleSm > 0.5 && this.ers > 0.02;
-    if (ersDeploy) this.ers = Math.max(0, this.ers - dt * 0.11);
-    else if (this.brakeSm > 0.15 && kmh > 40) this.ers = Math.min(1, this.ers + dt * 0.15 * this.brakeSm);
-    else this.ers = Math.min(1, this.ers + dt * 0.018);
+    // 5b. 2026 FIA MGU-K Energy Flow & Automatic Super Clipping (4 MJ battery, +350 kW deploy / -250 kW super clip / -350 kW regen)
+    const overtakeOverride = ersBoostOn && this.ers > 0.05;
+    const fullThrEligible = this.throttleSm > 0.85 && this.brakeSm < 0.05 && !handbrake && !overtakeOverride;
+
+    // Hysteresis state machine (zero flickering on entry/exit)
+    if (!this.superClipping) {
+      if (fullThrEligible) {
+        if (kmh >= 295 && this.ers < 0.86) {
+          this.superClipping = true;
+          this.superClipReason = 'high_speed';
+        } else if (kmh >= 240 && this.ers <= 0.22) {
+          this.superClipping = true;
+          this.superClipReason = 'low_battery';
+        }
+      }
+    } else {
+      if (overtakeOverride || this.throttleSm < 0.70 || this.brakeSm >= 0.05 || handbrake) {
+        this.superClipping = false;
+        this.superClipReason = null;
+      } else if (this.superClipReason === 'high_speed' && (kmh < 275 || this.ers >= 0.94)) {
+        this.superClipping = false;
+        this.superClipReason = null;
+      } else if (this.superClipReason === 'low_battery' && (kmh < 215 || this.ers >= 0.45)) {
+        this.superClipping = false;
+        this.superClipReason = null;
+      }
+    }
+
+    // Smooth entry/exit ramp so super-clipping never jerks the chassis
+    const targetClip = this.superClipping ? 1.0 : 0.0;
+    this.superClipFactor += (targetClip - this.superClipFactor) * expAlpha(7.5, dt);
+    if (!this.superClipping && this.superClipFactor < 1e-4) this.superClipFactor = 0;
+    else if (this.superClipping && this.superClipFactor > 1 - 1e-4) this.superClipFactor = 1;
+
+    // Compute signed MGU-K power (kW), ersMode, and 4 MJ battery SoC flow
+    let mgukDriveKw = 0;
+    const isBrakingRegen = this.brakeSm > 0.15 && kmh > 40 && vFwd > 0.6;
+    if (isBrakingRegen) {
+      const regenKw = PHYS.mgukRegenMaxKw * this.brakeSm * Math.min(1, kmh / 120);
+      this.mgukPowerKw = this.ers < 1.0 ? -regenKw : 0;
+      this.ersMode = this.ers < 1.0 ? 'REGEN' : 'IDLE';
+      this.ers = Math.min(1, this.ers + dt * 0.15 * this.brakeSm);
+      mgukDriveKw = 0;
+    } else if (this.superClipping) {
+      const clipKw = -PHYS.mgukSuperClipKw * this.superClipFactor;
+      this.mgukPowerKw = clipKw;
+      this.ersMode = 'SUPER_CLIP';
+      this.ers = Math.min(1, this.ers + dt * PHYS.superClipChargePerSec * Math.max(0.25, this.superClipFactor));
+      mgukDriveKw = clipKw;
+    } else if (overtakeOverride && this.throttleSm > 0.35 && vFwd > 5) {
+      // Manual ERS Overtake maintains full +350 kW up to 337+ km/h
+      const ovKw = clamp(PHYS.mgukDeployMaxKw - 12 * Math.max(0, kmh - 342), 0, PHYS.mgukDeployMaxKw);
+      const deployKw = ovKw * this.throttleSm;
+      this.mgukPowerKw = deployKw;
+      this.ersMode = 'OVERTAKE';
+      this.ers = Math.max(0, this.ers - dt * PHYS.overtakeDrainPerSec * (deployKw / PHYS.mgukDeployMaxKw));
+      mgukDriveKw = deployKw * (1 - this.superClipFactor) - PHYS.mgukSuperClipKw * this.superClipFactor;
+    } else if (this.throttleSm > 0.35 && vFwd > 5 && this.ers > 0.02) {
+      // FIA Art. 5.4.7 linear speed taper above 290 km/h
+      const fiaDeployKw = clamp(1850 - 5 * kmh, 0, PHYS.mgukDeployMaxKw);
+      const deployKw = fiaDeployKw * this.throttleSm;
+      this.mgukPowerKw = deployKw;
+      this.ersMode = deployKw > 5 ? 'DEPLOY' : 'IDLE';
+      this.ers = Math.max(0, this.ers - dt * PHYS.deployDrainPerSec * (deployKw / PHYS.mgukDeployMaxKw));
+      mgukDriveKw = deployKw * (1 - this.superClipFactor) - PHYS.mgukSuperClipKw * this.superClipFactor;
+    } else {
+      this.mgukPowerKw = 0;
+      this.ersMode = 'IDLE';
+      if (this.throttleSm <= 0.05 && this.brakeSm <= 0.05) {
+        this.ers = Math.min(1, this.ers + dt * 0.005);
+      }
+      mgukDriveKw = (this.throttleSm > 0.01 && this.ers > 0.02)
+        ? PHYS.mgukDeployMaxKw * this.throttleSm
+        : 0;
+    }
 
     // 6. Compute Real Forces for Rapier3D Chassis & Vehicle Controller
     body.resetForces(true);
@@ -628,10 +716,13 @@ export class F1VehicleController {
         totalEngineForceN = 24.0 * PHYS.massKg * this.throttleSm;
       } else {
         const tractCap = PHYS.baseTractionAccel * (0.86 + 1.06 * Math.min(3.0, downforceMult - 1.0));
-        const pBase = PHYS.powerPerKg + (ersDeploy ? PHYS.ersBonusPowerPerKg : 0);
-        const pEff = pBase * (1 - 0.145 * clamp((kmh - 285) / 60, 0, 1));
-        const aEngine = Math.min(tractCap, pEff / Math.max(vFwd, 1.0));
-        totalEngineForceN = aEngine * PHYS.massKg * this.throttleSm;
+        // Net wheel power = ICE (~460 kW * throttle) + signed MGU-K (+350 kW deploy / -250 kW super clip)
+        const iceKw = PHYS.icePowerKw * this.throttleSm;
+        const ovBonusKw = this.ersMode === 'OVERTAKE' ? (PHYS.ersBonusPowerPerKg * PHYS.massKg / 1000) * this.throttleSm : 0;
+        const netKw = Math.max(0, iceKw + mgukDriveKw + ovBonusKw);
+        const pNetPerKg = (netKw * 1000) / PHYS.massKg;
+        const aEngine = Math.min(tractCap * this.throttleSm, pNetPerKg / Math.max(vFwd, 1.0));
+        totalEngineForceN = aEngine * PHYS.massKg;
       }
     }
 
@@ -1045,6 +1136,10 @@ export class F1VehicleController {
       brakeSm: this.brakeSm,
       ers: this.ers,
       ersBoostOn: this.ersBoostOn,
+      superClipping: this.superClipping,
+      superClipFactor: this.superClipFactor,
+      mgukPowerKw: this.mgukPowerKw,
+      ersMode: this.ersMode,
       xMode: this.xMode,
       surface: this.surface,
       offTrack: this.offTrack,
