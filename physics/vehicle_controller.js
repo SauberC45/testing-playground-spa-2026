@@ -526,11 +526,6 @@ export class F1VehicleController {
     this.surface = mainSurf;
     this.offTrack = offTrack;
 
-    let extraSurfaceDrag = 0.0;
-    if (hasGravel) extraSurfaceDrag = 0.32;
-    else if (offTrack || hasGrass) extraSurfaceDrag = 0.20;
-    else if (hasKerb) extraSurfaceDrag = 0.01;
-
     // 4. Smooth pedals + calm #34 speed-sensitive steering
     this.throttleSm += (rawThr - this.throttleSm) * expAlpha(15.0, dt);
     this.brakeSm += (rawBrk - this.brakeSm) * expAlpha(26.0, dt);
@@ -565,8 +560,7 @@ export class F1VehicleController {
       Math.abs(this.steerAngle) < 0.065 &&
       Math.abs(this.latG) < 1.8 &&
       this.throttleSm > 0.72 &&
-      !handbrake &&
-      !offTrack;
+      !handbrake;
 
     // ERS 350 kW Battery Deploy & Braking Harvest
     const ersDeploy = ersBoostOn && this.throttleSm > 0.5 && this.ers > 0.02;
@@ -585,9 +579,9 @@ export class F1VehicleController {
     let fy = -basis.upY * downforceN;
     let fz = -basis.upZ * downforceN;
 
-    // 6b. Quadratic Aerodynamic Drag + Rolling Resistance + Off-track Drag + Engine Braking
+    // 6b. Quadratic Aerodynamic Drag + Rolling Resistance + Engine Braking
     const aeroCd = this.xMode ? PHYS.aeroDragX : PHYS.aeroDragZ;
-    let dragAccel = aeroCd * vFwd * Math.abs(vFwd) + 0.012 * vFwd + extraSurfaceDrag * vFwd;
+    let dragAccel = aeroCd * vFwd * Math.abs(vFwd) + 0.012 * vFwd;
     if (speed > 0.08) dragAccel += Math.sign(vFwd) * 0.22;
     if (this.throttleSm < 0.05 && this.brakeSm < 0.05 && vFwd > 0.5) {
       dragAccel += (1.15 + 0.022 * Math.abs(vFwd));
@@ -637,7 +631,7 @@ export class F1VehicleController {
         const pBase = PHYS.powerPerKg + (ersDeploy ? PHYS.ersBonusPowerPerKg : 0);
         const pEff = pBase * (1 - 0.145 * clamp((kmh - 285) / 60, 0, 1));
         const aEngine = Math.min(tractCap, pEff / Math.max(vFwd, 1.0));
-        totalEngineForceN = aEngine * PHYS.massKg * this.throttleSm * (0.58 + 0.42 * avgSurfGrip);
+        totalEngineForceN = aEngine * PHYS.massKg * this.throttleSm;
       }
     }
 

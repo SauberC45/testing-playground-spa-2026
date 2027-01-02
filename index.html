@@ -368,7 +368,7 @@
           <span class="pill">Rapier3D Physics • Three.js Rendering</span>
         </div>
         <h1>SPA-FRANCORCHAMPS 2026 F1</h1>
-        <div class="sub">Free-roam realistic 3D F1 driving simulator • 50/50 ICE + 350 kW MGU-K Hybrid Audio • Official 2026 Detailed AMR26 &amp; Audi R26</div>
+        <div class="sub">Free-roam realistic 3D F1 driving simulator • Real F1 Onboard Audio (AMR26 Honda • SF-24 • MCL39) • Official 2026 Detailed AMR26 &amp; Audi R26</div>
       </div>
       <div style="text-align:right;font-size:12px;color:var(--muted)">
         <div id="env-mode-badge">Checking local assets...</div>
@@ -2008,11 +2008,11 @@ async function autoLoadOverHTTP() {
 }
 
 /* ============================================================================
-   8. REALISTIC 2026 F1 MULTI-TRACK AUDIO ENGINE (3 REAL ONBOARDS + 2026 SYNTH)
+   8. REAL F1 MULTI-TRACK ONBOARD AUDIO ENGINE (REAL RECORDINGS ONLY)
    AMR26 Honda RA626H (2026) • Ferrari SF-24 (2024) • McLaren MCL39 Monaco (2025)
    All baseHz normalized to 2x-crank order (RPM / 30) for seamless [B] crossfades
    ============================================================================ */
-const AUDIO_TRACK_ORDER = ['amr26_honda', 'sf24', 'mcl39_monaco', 'synth'];
+const AUDIO_TRACK_ORDER = ['amr26_honda', 'sf24', 'mcl39_monaco'];
 const AUDIO_TRACKS = {
   amr26_honda: {
     id: 'amr26_honda',
@@ -2053,24 +2053,20 @@ const AUDIO_TRACKS = {
 };
 
 function updateSoundBadgeUI() {
-  const mode = audio.soundMode;
+  const mode = AUDIO_TRACKS[audio.soundMode] ? audio.soundMode : AUDIO_TRACK_ORDER[0];
+  audio.soundMode = mode;
   const spec = AUDIO_TRACKS[mode];
-  const isReal = !!spec;
   const btn = $('q-sound');
   if (btn) {
-    btn.textContent = isReal ? `Sound: ${spec.shortLabel} [B]` : 'Sound: Synth [B]';
-    btn.classList.toggle('on', isReal);
+    btn.textContent = `Sound: ${spec.shortLabel} [B]`;
+    btn.classList.add('on');
   }
   const gBadge = $('garage-sound-badge');
   if (gBadge) {
-    if (isReal) {
-      const tr = audio.tracks[mode];
-      const tag = tr && tr.ready ? 'Ready' : (tr && tr.arrayBuffer ? 'Buffered' : 'Fallback Synth');
-      gBadge.textContent = `Audio: ${spec.label} (${tag}) [B]`;
-    } else {
-      gBadge.textContent = 'Audio: 2026 Synth [B]';
-    }
-    gBadge.classList.toggle('live', isReal);
+    const tr = audio.tracks[mode];
+    const tag = tr && tr.ready ? 'Ready' : (tr && tr.arrayBuffer ? 'Buffered' : 'Loading');
+    gBadge.textContent = `Audio: ${spec.label} (${tag}) [B]`;
+    gBadge.classList.toggle('live', !!(tr && (tr.ready || tr.arrayBuffer)));
   }
 }
 
@@ -2079,7 +2075,7 @@ class F1Audio2026 {
     this.ctx = null;
     this.muted = false;
     this.ready = false;
-    this.soundMode = 'amr26_honda';
+    this.soundMode = AUDIO_TRACK_ORDER[0];
     this.tracks = {};
     for (const id of Object.keys(AUDIO_TRACKS)) {
       this.tracks[id] = {
@@ -2096,13 +2092,10 @@ class F1Audio2026 {
     this.wavGain = null;
     this.prevGear = 1;
     this.shiftCutTimer = 0;
-    this.prevThr = 0;
-    this.boost = 0;
   }
   get wavReady() {
-    if (this.soundMode !== 'synth' && this.tracks[this.soundMode]) {
-      return this.tracks[this.soundMode].ready;
-    }
+    const tr = this.tracks[this.soundMode];
+    if (tr && tr.ready) return true;
     return Object.values(this.tracks).some(t => t.ready);
   }
   getLoadedAudioTracks() {
@@ -2228,7 +2221,7 @@ class F1Audio2026 {
     this.master.gain.value = 0.0;
     this.master.connect(this.ctx.destination);
 
-    // Shared real-engine filter & master gain bus (all 3 onboard tracks crossfade cleanly into this bus)
+    // Shared real-engine filter & master gain bus (all 3 real onboard recordings crossfade cleanly here)
     this.wavBodyFilter = this.ctx.createBiquadFilter();
     this.wavBodyFilter.type = 'peaking';
     this.wavBodyFilter.frequency.value = 1150;
@@ -2246,76 +2239,7 @@ class F1Audio2026 {
     this.wavFilter.connect(this.wavGain);
     this.wavGain.connect(this.master);
 
-    // Exhaust soft-clipper waveshaper (gives authentic raspy V6 F1 bark)
-    const shaper = this.ctx.createWaveShaper();
-    const curve = new Float32Array(256);
-    for (let i = 0; i < 256; i++) {
-      const x = (i / 128) - 1;
-      curve[i] = Math.tanh(x * 3.1);
-    }
-    shaper.curve = curve;
-
-    this.exhaustFilter1 = this.ctx.createBiquadFilter();
-    this.exhaustFilter1.type = 'bandpass';
-    this.exhaustFilter1.frequency.value = 680;
-    this.exhaustFilter1.Q.value = 1.4;
-
-    this.exhaustFilter2 = this.ctx.createBiquadFilter();
-    this.exhaustFilter2.type = 'peaking';
-    this.exhaustFilter2.frequency.value = 1750;
-    this.exhaustFilter2.gain.value = 6.5;
-
-    this.iceGain = this.ctx.createGain();
-    this.iceGain.gain.value = 0.0;
-
-    // 4-oscillator 1.6L V6 harmonic stack (0.5x crank, 1x firing, 1.5x V6 growl, 2x exhaust overtone)
-    this.v6Oscs = [
-      { mult: 0.5, type: 'triangle', gain: 0.34 },
-      { mult: 1.0, type: 'sawtooth', gain: 0.55 },
-      { mult: 1.5, type: 'sawtooth', gain: 0.28 },
-      { mult: 2.0, type: 'square',   gain: 0.16 }
-    ].map(spec => {
-      const osc = this.ctx.createOscillator();
-      osc.type = spec.type;
-      const g = this.ctx.createGain();
-      g.gain.value = spec.gain;
-      osc.connect(g);
-      g.connect(shaper);
-      osc.start();
-      return { osc, g, mult: spec.mult };
-    });
-
-    shaper.connect(this.exhaustFilter1);
-    this.exhaustFilter1.connect(this.exhaustFilter2);
-    this.exhaustFilter2.connect(this.iceGain);
-    this.iceGain.connect(this.master);
-
-    // 2026 350 kW MGU-K High-Voltage Electric Motor / Inverter Whine (Deploy + Regen!)
-    this.mgukOsc1 = this.ctx.createOscillator();
-    this.mgukOsc1.type = 'sine';
-    this.mgukOsc2 = this.ctx.createOscillator();
-    this.mgukOsc2.type = 'triangle';
-    this.mgukGain = this.ctx.createGain();
-    this.mgukGain.gain.value = 0;
-    const mgukSub = this.ctx.createGain();
-    mgukSub.gain.value = 0.3;
-    this.mgukOsc1.connect(this.mgukGain);
-    this.mgukOsc2.connect(mgukSub);
-    mgukSub.connect(this.mgukGain);
-    this.mgukGain.connect(this.master);
-    this.mgukOsc1.start();
-    this.mgukOsc2.start();
-
-    // Unmuffled 2026 Turbo Spool Whistle (No MGU-H!)
-    this.turboOsc = this.ctx.createOscillator();
-    this.turboOsc.type = 'sine';
-    this.turboGain = this.ctx.createGain();
-    this.turboGain.gain.value = 0;
-    this.turboOsc.connect(this.turboGain);
-    this.turboGain.connect(this.master);
-    this.turboOsc.start();
-
-    // Shared 2-second white noise buffer for wind, tire screech, turbo wastegate & kerb rumble
+    // Shared 2-second white noise buffer for tire screech, wind rush, and kerb / off-track rumble
     const nBuf = this.ctx.createBuffer(1, this.ctx.sampleRate * 2, this.ctx.sampleRate);
     const ch = nBuf.getChannelData(0);
     for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
@@ -2325,7 +2249,7 @@ class F1Audio2026 {
       s.buffer = nBuf; s.loop = true; s.start(); return s;
     };
 
-    // Tire Screech (dual resonant peaks)
+    // Tire Screech (resonant bandpass)
     this.screechFilter = this.ctx.createBiquadFilter();
     this.screechFilter.type = 'bandpass';
     this.screechFilter.frequency.value = 1180;
@@ -2347,7 +2271,7 @@ class F1Audio2026 {
     this.windFilter.connect(this.windGain);
     this.windGain.connect(this.master);
 
-    // Kerb / Gravel Rumble
+    // Kerb / Gravel / Grass Rumble
     this.rumbleFilter = this.ctx.createBiquadFilter();
     this.rumbleFilter.type = 'lowpass';
     this.rumbleFilter.frequency.value = 130;
@@ -2377,24 +2301,7 @@ class F1Audio2026 {
     osc.start(now); osc.stop(now + 0.25);
   }
 
-  triggerWastegateFlutter(strength) {
-    if (!this.ready || this.muted || strength < 0.25) return;
-    const now = this.ctx.currentTime;
-    for (let i = 0; i < 3; i++) {
-      const t = now + i * 0.055;
-      const osc = this.ctx.createOscillator();
-      const g = this.ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(3100 - i * 480, t);
-      osc.frequency.exponentialRampToValueAtTime(1600 - i * 250, t + 0.048);
-      g.gain.setValueAtTime(0.055 * strength * (1 - i * 0.26), t);
-      g.gain.exponentialRampToValueAtTime(0.0008, t + 0.05);
-      osc.connect(g); g.connect(this.master);
-      osc.start(t); osc.stop(t + 0.052);
-    }
-  }
-
-  update(dt, { rpm, throttle, brake, speedMs, gear, slip, surface, voicing, ersActive, paused }) {
+  update(dt, { rpm, throttle, speedMs, gear, slip, surface, voicing, paused }) {
     if (!this.ready) return;
     const now = this.ctx.currentTime;
     if (this.muted || paused) {
@@ -2414,36 +2321,36 @@ class F1Audio2026 {
     if (this.shiftCutTimer > 0) { this.shiftCutTimer = Math.max(0, this.shiftCutTimer - dt); shiftMod = 0.28; }
     else if (this.shiftCutTimer < 0) { this.shiftCutTimer = Math.min(0, this.shiftCutTimer + dt); shiftMod = 1.32; }
 
-    // 4-stroke V6 firing frequency: (RPM / 60) * 3 Hz (600 Hz @ 12,000 RPM)
-    const f0 = Math.max(70, (rpm / 60) * 3.0);
-    const voiceShift = voicing === 'honda' ? 1.04 : 0.96; // Honda RA626H sharper, Audi PU deeper
-    for (const o of this.v6Oscs) {
-      o.osc.frequency.setTargetAtTime(f0 * o.mult * voiceShift, now, 0.018);
+    // Play the selected real F1 onboard recording (or fall through only to another decoded real recording; stay silent on engine bus if still decoding)
+    let activeId = this.soundMode;
+    let activeTrack = this.tracks[activeId];
+    if (!activeTrack || !activeTrack.ready) {
+      const readyFallback = AUDIO_TRACK_ORDER.find(id => this.tracks[id] && this.tracks[id].ready);
+      if (readyFallback) {
+        activeId = readyFallback;
+        activeTrack = this.tracks[readyFallback];
+      } else {
+        activeTrack = null;
+      }
     }
-    this.exhaustFilter1.frequency.setTargetAtTime(
-      (340 + f0 * 1.45 + throttle * 520) * (voicing === 'honda' ? 1.08 : 0.95),
-      now, 0.025
-    );
-    const loadVol = (0.14 + throttle * 0.28 + (rpm / 13000) * 0.16) * shiftMod;
-    const activeTrack = this.soundMode !== 'synth' ? this.tracks[this.soundMode] : null;
-    const useWav = !!(activeTrack && activeTrack.ready);
+    const useRealTrack = !!(activeTrack && activeTrack.ready);
     const kmh = Math.abs(speedMs) * 3.6;
 
     // Crossfade track gains smoothly so [B] switches live with zero pops/clicks
     for (const id of Object.keys(this.tracks)) {
       const tr = this.tracks[id];
       if (tr.trackGain) {
-        tr.trackGain.gain.setTargetAtTime(useWav && id === this.soundMode ? 1.0 : 0.0, now, 0.045);
+        tr.trackGain.gain.setTargetAtTime(useRealTrack && id === activeId ? 1.0 : 0.0, now, 0.045);
       }
     }
 
-    if (useWav && this.wavGain && this.wavFilter) {
+    if (useRealTrack && this.wavGain && this.wavFilter) {
       const smoothStep = (e0, e1, x) => {
         const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
         return t * t * (3 - 2 * t);
       };
       const rpmNorm = Math.max(0, Math.min(1, (rpm - 4200) / 8400));
-      const puBias = this.soundMode === 'sf24' ? (voicing === 'honda' ? 1.03 : 0.98) : 1.0;
+      const puBias = activeId === 'sf24' ? (voicing === 'honda' ? 1.03 : 0.98) : 1.0;
       const targetHz = (152 + rpmNorm * (455 - 152)) * puBias;
 
       let wLow = 1.0 - smoothStep(0.16, 0.38, rpmNorm);
@@ -2473,31 +2380,9 @@ class F1Audio2026 {
       this.wavFilter.frequency.setTargetAtTime(filterFreq, now, 0.03);
       const wavMasterVol = (0.66 + throttle * 0.44 + rpmNorm * 0.24) * shiftMod;
       this.wavGain.gain.setTargetAtTime(wavMasterVol, now, 0.04);
-      this.iceGain.gain.setTargetAtTime(0.0, now, 0.04);
-    } else {
-      if (this.wavGain) this.wavGain.gain.setTargetAtTime(0.0, now, 0.04);
-      this.iceGain.gain.setTargetAtTime(loadVol, now, 0.02);
+    } else if (this.wavGain) {
+      this.wavGain.gain.setTargetAtTime(0.0, now, 0.04);
     }
-
-    // 2026 350 kW MGU-K Electric Inverter Whine (deploy under throttle + regen under braking!)
-    const mgukFreq = 920 + kmh * 9.8 + (rpm / 13000) * 780;
-    const regenMode = brake > 0.15 && kmh > 45;
-    const mgukVol = regenMode
-      ? Math.min(0.11, brake * 0.095)
-      : Math.min(0.115, (throttle * 0.06 + (ersActive ? 0.045 : 0)) * Math.min(1, kmh / 45));
-    this.mgukOsc1.frequency.setTargetAtTime(regenMode ? mgukFreq * 0.86 : mgukFreq, now, 0.03);
-    this.mgukOsc2.frequency.setTargetAtTime((regenMode ? mgukFreq * 0.86 : mgukFreq) * 2.01, now, 0.03);
-    this.mgukGain.gain.setTargetAtTime(mgukVol, now, 0.04);
-
-    // Unmuffled 2026 Turbo Spool + Lift-Off Wastegate Flutter
-    const targetBoost = throttle * Math.min(1, (rpm - 4000) / 7500);
-    if (this.prevThr > 0.65 && throttle < 0.15 && this.boost > 0.45) {
-      this.triggerWastegateFlutter(this.boost);
-    }
-    this.boost += (targetBoost - this.boost) * Math.min(1, dt * 4.5);
-    this.prevThr = throttle;
-    this.turboOsc.frequency.setTargetAtTime(2200 + this.boost * 4300, now, 0.04);
-    this.turboGain.gain.setTargetAtTime(this.boost * 0.038, now, 0.04);
 
     // Tire Screech on hard cornering or handbrake drift
     const screechAmt = Math.max(0, Math.min(1, (slip - 0.18) * 1.45)) * Math.min(1, kmh / 25);
@@ -3178,14 +3063,10 @@ function toggleSoundMode() {
   audio.soundMode = AUDIO_TRACK_ORDER[(idx + 1) % AUDIO_TRACK_ORDER.length];
   updateSoundBadgeUI();
   const spec = AUDIO_TRACKS[audio.soundMode];
-  if (spec) {
-    const tr = audio.tracks[audio.soundMode];
-    showToast(tr && tr.ready
-      ? `Sound: ${spec.label}`
-      : `Sound: ${spec.label} (Fallback Synth until loaded)`);
-  } else {
-    showToast('Sound: 2026 Synth');
-  }
+  const tr = audio.tracks[audio.soundMode];
+  showToast(tr && tr.ready
+    ? `Sound: ${spec.label}`
+    : `Sound: ${spec.label} (Loading...)`);
 }
 function toggleDebugHud(force) {
   debugHudVisible = typeof force === 'boolean' ? force : !debugHudVisible;
